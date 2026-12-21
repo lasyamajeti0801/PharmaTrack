@@ -218,3 +218,64 @@ class MedicineRecall(UUIDTimeStampedModel):
 
     def __str__(self) -> str:
         return f"{self.recall_number} ({self.medicine.sku}, {self.severity})"
+
+
+class DamageCause(models.TextChoices):
+    """Categorized root causes for damaged pharmaceutical stock."""
+
+    PHYSICAL_BREAKAGE = "physical_breakage", "Physical Breakage"
+    MOISTURE_EXPOSURE = "moisture_exposure", "Moisture Exposure"
+    TEMPERATURE_EXCURSION = "temperature_excursion", "Temperature Excursion"
+    PACKAGING_DEFECT = "packaging_defect", "Packaging Defect"
+    CONTAMINATION = "contamination", "Contamination"
+    OTHER = "other", "Other"
+
+
+class DamageDisposalStatus(models.TextChoices):
+    """Disposition tracking status for damaged stock."""
+
+    REPORTED = "reported", "Reported"
+    INSPECTED = "inspected", "Inspected"
+    DISPOSED = "disposed", "Disposed"
+
+
+class DamagedStockReport(UUIDTimeStampedModel):
+    """Track damaged batch units deducted from inventory through disposal."""
+
+    report_number = models.CharField(max_length=64, unique=True, db_index=True)
+    batch = models.ForeignKey(
+        MedicineBatch,
+        on_delete=models.PROTECT,
+        related_name="damage_reports",
+    )
+    warehouse = models.ForeignKey(
+        Warehouse,
+        on_delete=models.PROTECT,
+        related_name="damage_reports",
+    )
+    quantity_damaged = models.PositiveIntegerField()
+    cause = models.CharField(
+        max_length=32,
+        choices=DamageCause.choices,
+        default=DamageCause.PHYSICAL_BREAKAGE,
+    )
+    disposal_status = models.CharField(
+        max_length=24,
+        choices=DamageDisposalStatus.choices,
+        default=DamageDisposalStatus.REPORTED,
+    )
+    notes = models.TextField(blank=True)
+    reported_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="damage_reports",
+    )
+    disposed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.report_number} ({self.batch.batch_number}: {self.quantity_damaged})"

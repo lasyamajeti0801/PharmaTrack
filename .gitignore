@@ -66,6 +66,7 @@ test-results/
 ml/models/*.joblib
 ml/models/*.pkl
 ml/artifacts/
+backups/
 
 # IDE & OS
 .vscode/

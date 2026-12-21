@@ -1,0 +1,25 @@
+"""Admin registrations for billing and financial models."""
+
+from django.contrib import admin
+
+from .models import Invoice, InvoiceItem
+
+
+class InvoiceItemInline(admin.TabularInline):
+    model = InvoiceItem
+    extra = 0
+
+
+@admin.register(Invoice)
+class InvoiceAdmin(admin.ModelAdmin):
+    list_display = (
+        "invoice_number",
+        "customer",
+        "status",
+        "total_amount",
+        "amount_paid",
+        "due_date",
+    )
+    list_filter = ("status", "due_date", "currency")
+    search_fields = ("invoice_number", "customer__code", "customer__name")
+    inlines = [InvoiceItemInline]

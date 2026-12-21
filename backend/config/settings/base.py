@@ -1,5 +1,6 @@
 """Base Django settings for PharmaTrack."""
 
+import sys
 from datetime import timedelta
 from pathlib import Path
 
@@ -13,6 +14,9 @@ from config.env import (
 )
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
+REPO_ROOT = BASE_DIR.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 load_project_env(BASE_DIR)
 
 SECRET_KEY = get_env("DJANGO_SECRET_KEY", "dev-insecure-change-in-production")
@@ -49,6 +53,7 @@ LOCAL_APPS = [
     "apps.procurement",
     "apps.orders",
     "apps.billing",
+    "apps.analytics",
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS

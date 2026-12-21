@@ -2,7 +2,14 @@
 
 from django.contrib import admin
 
-from .models import Invoice, InvoiceItem
+from .models import Invoice, InvoiceItem, TaxRule
+
+
+@admin.register(TaxRule)
+class TaxRuleAdmin(admin.ModelAdmin):
+    list_display = ("code", "name", "rate_percentage", "region", "is_active")
+    list_filter = ("is_active", "region")
+    search_fields = ("code", "name")
 
 
 class InvoiceItemInline(admin.TabularInline):

@@ -14,9 +14,9 @@ from apps.accounts.permissions import roles_or_auditor_readonly
 from apps.core.responses import success_response
 from apps.inventory.services import StockOperationError
 
-from .models import Invoice
-from .serializers import GenerateInvoiceFromOrderSerializer, InvoiceSerializer
-from .services import generate_invoice_from_order, void_invoice
+from .models import Invoice, TaxRule
+from .serializers import GenerateInvoiceFromOrderSerializer, InvoiceSerializer, TaxRuleSerializer
+from .services import apply_tax_to_invoice, generate_invoice_from_order, void_invoice
 
 
 @extend_schema(tags=["Invoices"])
@@ -64,6 +64,7 @@ class InvoiceViewSet(viewsets.ModelViewSet):
                 sales_order=data["sales_order"],
                 invoice_number=data.get("invoice_number") or None,
                 due_date=data.get("due_date"),
+                tax_rule=data.get("tax_rule"),
                 notes=data.get("notes", ""),
             )
         except StockOperationError as exc:
@@ -87,3 +88,38 @@ class InvoiceViewSet(viewsets.ModelViewSet):
             data=self.get_serializer(invoice).data,
             message=f"Invoice {invoice.invoice_number} voided.",
         )
+
+    @action(detail=True, methods=["post"], url_path="apply-tax")
+    def apply_tax(self, request: Request, pk: str | None = None) -> Response:
+        tax_rule_id = request.data.get("tax_rule")
+        tax_rule = TaxRule.objects.filter(pk=tax_rule_id).first()
+        if tax_rule is None:
+            return Response(
+                {
+                    "success": False,
+                    "error": {"code": "not_found", "message": "Tax rule not found."},
+                },
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        try:
+            invoice = apply_tax_to_invoice(self.get_object(), tax_rule=tax_rule)
+        except StockOperationError as exc:
+            return Response(
+                {"success": False, "error": {"code": exc.code, "message": exc.message}},
+                status=exc.status_code,
+            )
+        return success_response(
+            data=self.get_serializer(invoice).data,
+            message=f"Tax rule {tax_rule.code} applied to {invoice.invoice_number}.",
+        )
+
+
+@extend_schema(tags=["Tax Rules"])
+class TaxRuleViewSet(viewsets.ModelViewSet):
+    """Manage configurable regional tax percentages for invoicing."""
+
+    queryset = TaxRule.objects.all()
+    serializer_class = TaxRuleSerializer
+    filterset_fields = ["is_active", "region"]
+    search_fields = ["code", "name", "region"]
+    permission_classes = [roles_or_auditor_readonly(RoleChoices.FINANCE_MANAGER)]

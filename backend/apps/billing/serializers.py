@@ -8,7 +8,31 @@ from rest_framework import serializers
 from apps.core.validators import validate_clean_code, validate_no_html_tags
 from apps.orders.models import SalesOrder
 
-from .models import Invoice, InvoiceItem
+from .models import Invoice, InvoiceItem, TaxRule
+
+
+class TaxRuleSerializer(serializers.ModelSerializer):
+    """Serializer for configurable pharmaceutical billing tax rules."""
+
+    class Meta:
+        model = TaxRule
+        fields = (
+            "id",
+            "code",
+            "name",
+            "rate_percentage",
+            "region",
+            "is_active",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = ("id", "created_at", "updated_at")
+
+    def validate_code(self, value: str) -> str:
+        return validate_clean_code(value, "code").upper()
+
+    def validate_name(self, value: str) -> str:
+        return validate_no_html_tags(value)
 
 
 class InvoiceItemSerializer(serializers.ModelSerializer):
@@ -40,6 +64,7 @@ class InvoiceSerializer(serializers.ModelSerializer):
     order_number = serializers.CharField(
         source="sales_order.order_number", read_only=True, default=""
     )
+    tax_rule_code = serializers.CharField(source="tax_rule.code", read_only=True, default="")
     balance_due = serializers.DecimalField(max_digits=14, decimal_places=2, read_only=True)
 
     class Meta:
@@ -52,6 +77,8 @@ class InvoiceSerializer(serializers.ModelSerializer):
             "customer",
             "customer_code",
             "customer_name",
+            "tax_rule",
+            "tax_rule_code",
             "issue_date",
             "due_date",
             "status",
@@ -105,6 +132,11 @@ class GenerateInvoiceFromOrderSerializer(serializers.Serializer):
     sales_order = serializers.PrimaryKeyRelatedField(queryset=SalesOrder.objects.all())
     invoice_number = serializers.CharField(max_length=64, required=False, allow_blank=True)
     due_date = serializers.DateField(required=False, allow_null=True)
+    tax_rule = serializers.PrimaryKeyRelatedField(
+        queryset=TaxRule.objects.filter(is_active=True),
+        required=False,
+        allow_null=True,
+    )
     notes = serializers.CharField(required=False, default="", allow_blank=True)
 
     def validate_invoice_number(self, value: str) -> str:

@@ -6,12 +6,32 @@ from datetime import date
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 from apps.core.models import UUIDTimeStampedModel
 from apps.orders.models import PharmacyCustomer, SalesOrder
 from apps.products.models import Medicine
+
+
+class TaxRule(UUIDTimeStampedModel):
+    """Configurable tax rate rule applied to pharmaceutical invoices."""
+
+    code = models.CharField(max_length=40, unique=True, db_index=True)
+    name = models.CharField(max_length=120)
+    rate_percentage = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.00")), MaxValueValidator(Decimal("50.00"))],
+    )
+    region = models.CharField(max_length=80, blank=True, default="US-DEFAULT")
+    is_active = models.BooleanField(default=True, db_index=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self) -> str:
+        return f"{self.code} ({self.rate_percentage}%)"
 
 
 class InvoiceStatus(models.TextChoices):
@@ -39,6 +59,13 @@ class Invoice(UUIDTimeStampedModel):
     customer = models.ForeignKey(
         PharmacyCustomer,
         on_delete=models.PROTECT,
+        related_name="invoices",
+    )
+    tax_rule = models.ForeignKey(
+        TaxRule,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
         related_name="invoices",
     )
     issue_date = models.DateField(default=date.today)

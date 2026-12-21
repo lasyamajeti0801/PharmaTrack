@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { App } from './App';
 
 describe('App foundation', () => {
-  it('renders PharmaTrack header and control center card', () => {
+  it('renders PharmaTrack layout and control center', () => {
     render(<App />);
     expect(screen.getByText('PharmaTrack')).toBeInTheDocument();
     expect(screen.getByText('Supply Chain Control Center')).toBeInTheDocument();

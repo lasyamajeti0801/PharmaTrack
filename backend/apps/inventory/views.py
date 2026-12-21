@@ -8,12 +8,21 @@ from rest_framework import status, viewsets
 from rest_framework.permissions import SAFE_METHODS
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from apps.accounts.models import RoleChoices
 from apps.accounts.permissions import roles_or_auditor_readonly
+from apps.core.responses import success_response
 
-from .models import Warehouse, WarehouseLocation
-from .serializers import WarehouseLocationSerializer, WarehouseSerializer
+from .models import InventoryItem, Warehouse, WarehouseLocation
+from .serializers import (
+    InventoryItemSerializer,
+    StockEntrySerializer,
+    StockTransactionSerializer,
+    WarehouseLocationSerializer,
+    WarehouseSerializer,
+)
+from .services import StockOperationError, record_stock_entry
 
 
 @extend_schema(tags=["Warehouses"])
@@ -89,3 +98,59 @@ class WarehouseLocationViewSet(viewsets.ModelViewSet):
                 RoleChoices.QC_OFFICER,
             )()
         ]
+
+
+@extend_schema(tags=["Inventory"])
+class InventoryItemViewSet(viewsets.ReadOnlyModelViewSet):
+    """Read-only inventory stock levels per medicine, warehouse, and location."""
+
+    queryset = (
+        InventoryItem.objects.select_related("medicine", "warehouse", "location")
+        .all()
+        .order_by("warehouse__code", "medicine__brand_name")
+    )
+    serializer_class = InventoryItemSerializer
+    permission_classes = [
+        roles_or_auditor_readonly(
+            RoleChoices.WAREHOUSE_MANAGER,
+            RoleChoices.PHARMACIST,
+            RoleChoices.QC_OFFICER,
+        )
+    ]
+    filterset_fields = ["warehouse", "medicine", "location"]
+    search_fields = ["medicine__sku", "medicine__brand_name", "warehouse__code"]
+
+
+@extend_schema(tags=["Inventory"], request=StockEntrySerializer)
+class StockEntryView(APIView):
+    """Atomically record stock entering a warehouse."""
+
+    permission_classes = [
+        roles_or_auditor_readonly(RoleChoices.WAREHOUSE_MANAGER, RoleChoices.PHARMACIST)
+    ]
+
+    def post(self, request: Request) -> Response:
+        serializer = StockEntrySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            tx = record_stock_entry(
+                medicine=data["medicine"],
+                warehouse=data["warehouse"],
+                location=data.get("location"),
+                quantity=data["quantity"],
+                reference_number=data.get("reference_number", ""),
+                idempotency_key=data.get("idempotency_key") or None,
+                reason=data.get("reason", "Stock receipt"),
+                performed_by=request.user,
+            )
+        except StockOperationError as exc:
+            return Response(
+                {"success": False, "error": {"code": exc.code, "message": exc.message}},
+                status=exc.status_code,
+            )
+        return success_response(
+            data=StockTransactionSerializer(tx).data,
+            message="Stock entry recorded.",
+            status_code=status.HTTP_201_CREATED,
+        )

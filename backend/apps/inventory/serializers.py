@@ -5,8 +5,9 @@ from __future__ import annotations
 from rest_framework import serializers
 
 from apps.core.validators import validate_clean_code, validate_no_html_tags
+from apps.products.models import StorageCondition
 
-from .models import Warehouse
+from .models import Warehouse, WarehouseLocation
 
 
 class WarehouseSerializer(serializers.ModelSerializer):
@@ -44,3 +45,54 @@ class WarehouseSerializer(serializers.ModelSerializer):
 
     def validate_address(self, value: str) -> str:
         return validate_no_html_tags(value)
+
+
+class WarehouseLocationSerializer(serializers.ModelSerializer):
+    """Serializer for warehouse zones, aisles, and quarantine bins."""
+
+    warehouse_code = serializers.CharField(source="warehouse.code", read_only=True)
+    warehouse_name = serializers.CharField(source="warehouse.name", read_only=True)
+
+    class Meta:
+        model = WarehouseLocation
+        fields = (
+            "id",
+            "warehouse",
+            "warehouse_code",
+            "warehouse_name",
+            "code",
+            "zone_name",
+            "storage_condition",
+            "max_capacity",
+            "is_quarantine_zone",
+            "is_active",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = ("id", "created_at", "updated_at")
+
+    def validate_code(self, value: str) -> str:
+        return validate_clean_code(value, "code").upper()
+
+    def validate_zone_name(self, value: str) -> str:
+        return validate_no_html_tags(value)
+
+    def validate(self, attrs: dict) -> dict:
+        warehouse = attrs.get("warehouse", getattr(self.instance, "warehouse", None))
+        storage = attrs.get(
+            "storage_condition",
+            getattr(self.instance, "storage_condition", StorageCondition.AMBIENT),
+        )
+        if (
+            warehouse is not None
+            and storage in {StorageCondition.REFRIGERATED, StorageCondition.FROZEN}
+            and not warehouse.supports_cold_chain
+        ):
+            raise serializers.ValidationError(
+                {
+                    "storage_condition": (
+                        "Cold-chain storage locations require a cold-chain enabled warehouse."
+                    )
+                }
+            )
+        return attrs

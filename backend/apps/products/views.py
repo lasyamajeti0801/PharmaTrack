@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from django.db.models import Count, ProtectedError
+from django.http import HttpResponse
 from drf_spectacular.utils import extend_schema
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -14,6 +15,11 @@ from apps.accounts.models import RoleChoices
 from apps.accounts.permissions import roles_or_auditor_readonly
 from apps.core.responses import success_response
 
+from .barcodes import (
+    build_default_barcode_value,
+    generate_code128_svg,
+    generate_medicine_qr_png,
+)
 from .filters import MedicineFilter
 from .models import DosageForm, Manufacturer, Medicine, MedicineCategory
 from .serializers import (
@@ -120,6 +126,31 @@ class MedicineViewSet(viewsets.ModelViewSet):
             data=MedicineSerializer(medicine).data,
             message="Medicine deactivated.",
         )
+
+    @action(detail=True, methods=["post"])
+    def assign_barcode(self, request: Request, pk: str | None = None) -> Response:
+        medicine = self.get_object()
+        if not medicine.barcode:
+            medicine.barcode = build_default_barcode_value(medicine.sku)
+            medicine.save(update_fields=["barcode", "updated_at"])
+        return success_response(
+            data={"barcode": medicine.barcode, "medicine": MedicineSerializer(medicine).data},
+            message="Barcode assigned.",
+        )
+
+    @action(detail=True, methods=["get"])
+    def barcode(self, request: Request, pk: str | None = None) -> HttpResponse:
+        medicine = self.get_object()
+        code_value = medicine.barcode or build_default_barcode_value(medicine.sku)
+        svg_bytes = generate_code128_svg(code_value)
+        return HttpResponse(svg_bytes, content_type="image/svg+xml")
+
+    @action(detail=True, methods=["get"])
+    def qrcode(self, request: Request, pk: str | None = None) -> HttpResponse:
+        medicine = self.get_object()
+        code_value = medicine.barcode or build_default_barcode_value(medicine.sku)
+        png_bytes = generate_medicine_qr_png(str(medicine.id), medicine.sku, code_value)
+        return HttpResponse(png_bytes, content_type="image/png")
 
 
 @extend_schema(tags=["Manufacturers"])

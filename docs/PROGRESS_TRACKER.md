@@ -63,7 +63,7 @@
 | 058 | Phase 6 | Implement supplier payment tracking | `feature/058-supplier-payments` | #58 | Done |
 | 059 | Phase 6 | Develop supplier performance analytics | `feature/059-supplier-analytics` | #59 | Done |
 | 060 | Phase 6 | Implement procurement reports | `feature/060-procurement-reports` | #60 | Done |
-| 061 | Phase 7 | Implement pharmacy customer management | `feature/061-customer-management` | - | Pending |
+| 061 | Phase 7 | Implement pharmacy customer management | `feature/061-customer-management` | #61 | Done |
 | 062 | Phase 7 | Develop sales order creation | `feature/062-sales-orders` | - | Pending |
 | 063 | Phase 7 | Implement order validation and approval | `feature/063-order-approvals` | - | Pending |
 | 064 | Phase 7 | Develop stock reservation functionality | `feature/064-stock-reservation` | - | Pending |

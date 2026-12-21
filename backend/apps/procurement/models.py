@@ -194,3 +194,127 @@ class PurchaseRequisitionItem(UUIDTimeStampedModel):
             f"{self.requisition.requisition_number}: "
             f"{self.medicine.sku} x {self.quantity_requested}"
         )
+
+
+class PurchaseOrderStatus(models.TextChoices):
+    """Lifecycle states of a supplier Purchase Order."""
+
+    DRAFT = "draft", "Draft"
+    PENDING_APPROVAL = "pending_approval", "Pending Approval"
+    APPROVED = "approved", "Approved"
+    ORDERED = "ordered", "Ordered"
+    PARTIALLY_RECEIVED = "partially_received", "Partially Received"
+    RECEIVED = "received", "Received"
+    CANCELLED = "cancelled", "Cancelled"
+
+
+class PurchaseOrder(UUIDTimeStampedModel):
+    """Formal purchase order issued to an approved pharmaceutical supplier."""
+
+    po_number = models.CharField(max_length=64, unique=True, db_index=True)
+    supplier = models.ForeignKey(
+        Supplier,
+        on_delete=models.PROTECT,
+        related_name="purchase_orders",
+    )
+    warehouse = models.ForeignKey(
+        Warehouse,
+        on_delete=models.PROTECT,
+        related_name="purchase_orders",
+    )
+    requisition = models.ForeignKey(
+        PurchaseRequisition,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="purchase_orders",
+    )
+    status = models.CharField(
+        max_length=24,
+        choices=PurchaseOrderStatus.choices,
+        default=PurchaseOrderStatus.DRAFT,
+        db_index=True,
+    )
+    expected_delivery_date = models.DateField(null=True, blank=True)
+    total_amount = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal("0.00"))
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="created_purchase_orders",
+    )
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="approved_purchase_orders",
+    )
+    approved_at = models.DateTimeField(null=True, blank=True)
+    notes = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["supplier", "status"]),
+        ]
+
+    def recalculate_total(self) -> Decimal:
+        """Recalculate and persist order total across line items."""
+        total = sum((item.line_total for item in self.items.all()), Decimal("0.00"))
+        self.total_amount = total
+        self.save(update_fields=["total_amount", "updated_at"])
+        return total
+
+    def __str__(self) -> str:
+        return f"{self.po_number} -> {self.supplier.code} ({self.status})"
+
+
+class PurchaseOrderItem(UUIDTimeStampedModel):
+    """Line item ordered inside a PurchaseOrder."""
+
+    purchase_order = models.ForeignKey(
+        PurchaseOrder,
+        on_delete=models.CASCADE,
+        related_name="items",
+    )
+    medicine = models.ForeignKey(
+        Medicine,
+        on_delete=models.PROTECT,
+        related_name="purchase_order_items",
+    )
+    quantity_ordered = models.PositiveIntegerField()
+    quantity_received = models.PositiveIntegerField(default=0)
+    unit_cost = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["purchase_order", "medicine"],
+                name="uq_po_medicine_line",
+            ),
+        ]
+
+    @property
+    def line_total(self) -> Decimal:
+        return self.unit_cost * self.quantity_ordered
+
+    @property
+    def remaining_quantity(self) -> int:
+        return max(0, self.quantity_ordered - self.quantity_received)
+
+    def clean(self) -> None:
+        if self.quantity_ordered < 1:
+            raise ValidationError({"quantity_ordered": "Quantity ordered must be at least 1."})
+
+    def save(self, *args: object, **kwargs: object) -> None:
+        self.full_clean()
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
+        return f"{self.purchase_order.po_number}: {self.medicine.sku} x {self.quantity_ordered}"

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from datetime import date, timedelta
+
+from django.db import transaction
 from drf_spectacular.utils import extend_schema
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -15,8 +18,17 @@ from apps.core.responses import success_response
 from apps.notifications.models import NotificationCategory, NotificationSeverity
 from apps.notifications.services import emit_notification
 
-from .models import PurchaseRequisition, RequisitionStatus, Supplier, SupplierMedicine
+from .models import (
+    PurchaseOrder,
+    PurchaseOrderItem,
+    PurchaseRequisition,
+    RequisitionStatus,
+    Supplier,
+    SupplierMedicine,
+)
 from .serializers import (
+    GeneratePOFromRequisitionSerializer,
+    PurchaseOrderSerializer,
     PurchaseRequisitionSerializer,
     SupplierMedicineSerializer,
     SupplierSerializer,
@@ -195,3 +207,80 @@ class PurchaseRequisitionViewSet(viewsets.ModelViewSet):
             data=self.get_serializer(req).data,
             message=f"Requisition {req.requisition_number} rejected.",
         )
+
+
+@extend_schema(tags=["Purchase Orders"])
+class PurchaseOrderViewSet(viewsets.ModelViewSet):
+    """Generate and inspect supplier Purchase Orders."""
+
+    queryset = (
+        PurchaseOrder.objects.select_related(
+            "supplier", "warehouse", "requisition", "created_by", "approved_by"
+        )
+        .prefetch_related("items", "items__medicine")
+        .all()
+    )
+    serializer_class = PurchaseOrderSerializer
+    filterset_fields = ["status", "supplier", "warehouse"]
+    search_fields = ["po_number", "supplier__code", "supplier__name", "warehouse__code"]
+    permission_classes = [
+        roles_or_auditor_readonly(
+            RoleChoices.PHARMACIST,
+            RoleChoices.WAREHOUSE_MANAGER,
+            RoleChoices.FINANCE_MANAGER,
+            RoleChoices.SUPPLIER,
+        )
+    ]
+
+    def perform_create(self, serializer: PurchaseOrderSerializer) -> None:
+        serializer.save(created_by=self.request.user)
+
+    @action(detail=False, methods=["post"], url_path="from-requisition")
+    @transaction.atomic
+    def from_requisition(self, request: Request) -> Response:
+        serializer = GeneratePOFromRequisitionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        req: PurchaseRequisition = data["requisition"]
+        supplier: Supplier = data["supplier"]
+
+        if req.status != RequisitionStatus.APPROVED:
+            return Response(
+                {
+                    "success": False,
+                    "error": {
+                        "code": "requisition_not_approved",
+                        "message": "Only approved requisitions can be converted into a PO.",
+                    },
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        expected = data.get("expected_delivery_date") or (
+            date.today() + timedelta(days=supplier.lead_time_days)
+        )
+        po = PurchaseOrder.objects.create(
+            po_number=data["po_number"],
+            supplier=supplier,
+            warehouse=req.warehouse,
+            requisition=req,
+            expected_delivery_date=expected,
+            notes=data.get("notes", ""),
+            created_by=request.user,
+        )
+        offerings = {
+            item.medicine_id: item.unit_cost
+            for item in SupplierMedicine.objects.filter(supplier=supplier)
+        }
+        for req_item in req.items.select_related("medicine").all():
+            unit_cost = offerings.get(req_item.medicine_id, req_item.estimated_unit_cost)
+            PurchaseOrderItem.objects.create(
+                purchase_order=po,
+                medicine=req_item.medicine,
+                quantity_ordered=req_item.quantity_requested,
+                unit_cost=unit_cost,
+            )
+        po.recalculate_total()
+        req.status = RequisitionStatus.CONVERTED
+        req.save(update_fields=["status", "updated_at"])
+        return Response(self.get_serializer(po).data, status=status.HTTP_201_CREATED)

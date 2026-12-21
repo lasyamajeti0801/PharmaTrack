@@ -1,10 +1,26 @@
-import { Bell, LogIn, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Sun } from 'lucide-react';
+import {
+  Bell,
+  CheckCheck,
+  LogIn,
+  LogOut,
+  Menu,
+  Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Sun,
+} from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
+import {
+  notificationsService,
+  type NotificationItem,
+  type UnreadCount,
+} from '@/services/notificationsService';
 
 interface TopHeaderProps {
   sidebarCollapsed: boolean;
@@ -21,6 +37,65 @@ export function TopHeader({
 }: TopHeaderProps) {
   const { theme, toggleTheme } = useTheme();
   const { user, isAuthenticated, logout } = useAuth();
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [counts, setCounts] = useState<UnreadCount>({ unread_count: 0, critical_unread: 0 });
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+
+  useEffect(() => {
+    if (!isAuthenticated || !user) {
+      setCounts({ unread_count: 0, critical_unread: 0 });
+      setNotifications([]);
+      return;
+    }
+    let active = true;
+    void notificationsService
+      .getUnreadCount()
+      .then((res) => {
+        if (active) setCounts(res);
+      })
+      .catch(() => {
+        /* ignore background polling errors when offline */
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, user]);
+
+  useEffect(() => {
+    if (!notifOpen || !isAuthenticated || !user) return;
+    let active = true;
+    void notificationsService
+      .list()
+      .then((res) => {
+        if (active) setNotifications(res.results.slice(0, 8));
+      })
+      .catch(() => {
+        /* ignore fetch errors */
+      });
+    return () => {
+      active = false;
+    };
+  }, [notifOpen, isAuthenticated, user]);
+
+  async function handleMarkRead(id: string) {
+    try {
+      await notificationsService.markRead(id);
+      setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, is_read: true } : n)));
+      setCounts((prev) => ({ ...prev, unread_count: Math.max(0, prev.unread_count - 1) }));
+    } catch {
+      /* no-op */
+    }
+  }
+
+  async function handleMarkAllRead() {
+    try {
+      await notificationsService.markAllRead();
+      setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+      setCounts({ unread_count: 0, critical_unread: 0 });
+    } catch {
+      /* no-op */
+    }
+  }
 
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b bg-card/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-card/80 sm:px-6">
@@ -54,7 +129,7 @@ export function TopHeader({
         </div>
       </div>
 
-      <div className="flex items-center gap-2 sm:gap-3">
+      <div className="relative flex items-center gap-2 sm:gap-3">
         <Badge variant="outline" className="hidden sm:inline-flex">
           Supply Chain Online
         </Badge>
@@ -68,9 +143,95 @@ export function TopHeader({
           {theme === 'dark' ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
         </Button>
 
-        <Button variant="ghost" size="icon" aria-label="Notifications">
-          <Bell className="h-5 w-5" />
-        </Button>
+        <div className="relative">
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Notifications"
+            aria-expanded={notifOpen}
+            onClick={() => setNotifOpen((prev) => !prev)}
+            className="relative"
+          >
+            <Bell className="h-5 w-5" />
+            {counts.unread_count > 0 && (
+              <span
+                aria-label={`${counts.unread_count} unread notifications`}
+                className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white"
+              >
+                {counts.unread_count > 99 ? '99+' : counts.unread_count}
+              </span>
+            )}
+          </Button>
+
+          {notifOpen && (
+            <div
+              role="region"
+              aria-label="Notification Center"
+              className="absolute right-0 mt-2 w-80 rounded-xl border border-border bg-card p-3 shadow-lg"
+            >
+              <div className="mb-2 flex items-center justify-between border-b pb-2">
+                <span className="text-sm font-semibold">Alerts ({counts.unread_count} unread)</span>
+                {isAuthenticated && notifications.length > 0 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => void handleMarkAllRead()}
+                    className="h-7 gap-1 px-2 text-xs"
+                  >
+                    <CheckCheck className="h-3.5 w-3.5" />
+                    Mark all read
+                  </Button>
+                )}
+              </div>
+
+              {!isAuthenticated ? (
+                <p className="py-4 text-center text-xs text-muted-foreground">
+                  Sign in to view role-targeted alerts.
+                </p>
+              ) : notifications.length === 0 ? (
+                <p className="py-4 text-center text-xs text-muted-foreground">
+                  All caught up — no active alerts.
+                </p>
+              ) : (
+                <div className="max-h-72 space-y-2 overflow-y-auto">
+                  {notifications.map((item) => (
+                    <div
+                      key={item.id}
+                      className={`rounded-lg border p-2.5 text-xs ${
+                        item.is_read ? 'opacity-65' : 'border-teal/40 bg-teal/5'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="font-semibold">{item.title}</span>
+                        <Badge
+                          variant={
+                            item.severity === 'critical'
+                              ? 'danger'
+                              : item.severity === 'warning'
+                                ? 'warning'
+                                : 'secondary'
+                          }
+                        >
+                          {item.severity}
+                        </Badge>
+                      </div>
+                      <p className="mt-1 text-muted-foreground">{item.message}</p>
+                      {!item.is_read && (
+                        <button
+                          type="button"
+                          onClick={() => void handleMarkRead(item.id)}
+                          className="mt-1.5 text-[11px] font-medium text-teal hover:underline"
+                        >
+                          Mark read
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
 
         {isAuthenticated && user ? (
           <div className="flex items-center gap-2 border-l pl-3">

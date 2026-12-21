@@ -1,13 +1,31 @@
-"""JWT authentication views for PharmaTrack."""
+"""Authentication and account lifecycle views for PharmaTrack."""
 
+from django.conf import settings
+from django.contrib.auth.tokens import default_token_generator
+from django.core.mail import send_mail
+from django.utils.encoding import force_bytes, force_str
+from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from drf_spectacular.utils import extend_schema
+from rest_framework import status
+from rest_framework.permissions import AllowAny
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
 from rest_framework_simplejwt.views import (
     TokenObtainPairView,
     TokenRefreshView,
     TokenVerifyView,
 )
 
-from .serializers import PharmaTrackTokenObtainPairSerializer
+from apps.core.responses import success_response
+
+from .models import User
+from .serializers import (
+    ActivateAccountSerializer,
+    PharmaTrackTokenObtainPairSerializer,
+    RegisterSerializer,
+    UserSummarySerializer,
+)
 
 
 @extend_schema(tags=["Authentication"])
@@ -25,3 +43,89 @@ class PharmaTrackTokenRefreshView(TokenRefreshView):
 @extend_schema(tags=["Authentication"])
 class PharmaTrackTokenVerifyView(TokenVerifyView):
     """Verify validity of an issued JWT token."""
+
+
+@extend_schema(tags=["Authentication"], request=RegisterSerializer)
+class RegisterView(APIView):
+    """Register a new PharmaTrack user account and send an activation link."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request: Request) -> Response:
+        serializer = RegisterSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = serializer.save()
+
+        uid = urlsafe_base64_encode(force_bytes(user.pk))
+        token = default_token_generator.make_token(user)
+        send_mail(
+            subject="Activate your PharmaTrack account",
+            message=(
+                f"Welcome to PharmaTrack, {user.full_name}.\n"
+                f"Activate your account using uid={uid} and token={token}."
+            ),
+            from_email=getattr(settings, "DEFAULT_FROM_EMAIL", "noreply@pharmatrack.local"),
+            recipient_list=[user.email],
+            fail_silently=True,
+        )
+
+        return success_response(
+            data={"user": UserSummarySerializer(user).data},
+            message="Account created. Check your email to activate your account.",
+            status_code=status.HTTP_201_CREATED,
+        )
+
+
+@extend_schema(tags=["Authentication"], request=ActivateAccountSerializer)
+class ActivateAccountView(APIView):
+    """Activate a newly registered user account using uid and token."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request: Request) -> Response:
+        serializer = ActivateAccountSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        uid = serializer.validated_data["uid"]
+        token = serializer.validated_data["token"]
+
+        try:
+            user_id = force_str(urlsafe_base64_decode(uid))
+            user = User.objects.get(pk=user_id)
+        except (TypeError, ValueError, OverflowError, User.DoesNotExist):
+            return Response(
+                {
+                    "success": False,
+                    "error": {"code": "invalid_activation", "message": "Invalid activation link."},
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if user.is_active and user.is_verified:
+            return success_response(
+                data={"user": UserSummarySerializer(user).data},
+                message="Account is already active.",
+            )
+
+        if not default_token_generator.check_token(user, token):
+            return Response(
+                {
+                    "success": False,
+                    "error": {
+                        "code": "invalid_token",
+                        "message": "Activation token is invalid or expired.",
+                    },
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        user.is_active = True
+        user.is_verified = True
+        user.save(update_fields=["is_active", "is_verified", "updated_at"])
+
+        return success_response(
+            data={"user": UserSummarySerializer(user).data},
+            message="Account activated successfully.",
+        )

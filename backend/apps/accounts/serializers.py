@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
+from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
-from .models import User
+from .models import RoleChoices, User
 
 
 class UserSummarySerializer(serializers.ModelSerializer):
@@ -48,3 +49,51 @@ class PharmaTrackTokenObtainPairSerializer(TokenObtainPairSerializer):
         data = super().validate(attrs)
         data["user"] = UserSummarySerializer(self.user).data
         return data
+
+
+class RegisterSerializer(serializers.ModelSerializer):
+    """Validate self-service user registration without privilege escalation."""
+
+    password = serializers.CharField(write_only=True, min_length=8)
+    password_confirm = serializers.CharField(write_only=True, min_length=8)
+
+    class Meta:
+        model = User
+        fields = (
+            "email",
+            "password",
+            "password_confirm",
+            "first_name",
+            "last_name",
+            "role",
+            "phone",
+            "department",
+        )
+
+    def validate_role(self, value: str) -> str:
+        if value == RoleChoices.SUPER_ADMIN:
+            raise serializers.ValidationError("Self-registration as Super Admin is not permitted.")
+        return value
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if attrs["password"] != attrs["password_confirm"]:
+            raise serializers.ValidationError({"password_confirm": "Passwords do not match."})
+        validate_password(attrs["password"])
+        return attrs
+
+    def create(self, validated_data: dict[str, Any]) -> User:
+        validated_data.pop("password_confirm")
+        password = validated_data.pop("password")
+        return User.objects.create_user(
+            password=password,
+            is_active=False,
+            is_verified=False,
+            **validated_data,
+        )
+
+
+class ActivateAccountSerializer(serializers.Serializer):
+    """Validate base64 uid and cryptographic activation token."""
+
+    uid = serializers.CharField()
+    token = serializers.CharField()

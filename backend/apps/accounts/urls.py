@@ -3,14 +3,18 @@
 from django.urls import path
 
 from .views import (
+    ActivateAccountView,
     PharmaTrackTokenObtainPairView,
     PharmaTrackTokenRefreshView,
     PharmaTrackTokenVerifyView,
+    RegisterView,
 )
 
 app_name = "accounts"
 
 urlpatterns = [
+    path("auth/register/", RegisterView.as_view(), name="register"),
+    path("auth/activate/", ActivateAccountView.as_view(), name="activate"),
     path("auth/token/", PharmaTrackTokenObtainPairView.as_view(), name="token-obtain-pair"),
     path("auth/token/refresh/", PharmaTrackTokenRefreshView.as_view(), name="token-refresh"),
     path("auth/token/verify/", PharmaTrackTokenVerifyView.as_view(), name="token-verify"),

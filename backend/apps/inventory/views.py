@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from django.db.models import Count, ProtectedError
+from django.db.models import Count, F, ProtectedError, Sum
 from drf_spectacular.utils import extend_schema
 from rest_framework import status, viewsets
+from rest_framework.decorators import action
 from rest_framework.permissions import SAFE_METHODS
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -126,6 +127,29 @@ class InventoryItemViewSet(viewsets.ReadOnlyModelViewSet):
     ]
     filterset_fields = ["warehouse", "medicine", "location"]
     search_fields = ["medicine__sku", "medicine__brand_name", "warehouse__code"]
+
+    @action(detail=False, methods=["get"])
+    def summary(self, request: Request) -> Response:
+        qs = self.get_queryset()
+        agg = qs.aggregate(
+            total_on_hand=Sum("quantity_on_hand"),
+            total_reserved=Sum("reserved_quantity"),
+        )
+        total_on_hand = agg["total_on_hand"] or 0
+        total_reserved = agg["total_reserved"] or 0
+        low_stock_count = qs.filter(
+            quantity_on_hand__lte=F("reorder_threshold")
+        ).count()
+        return success_response(
+            data={
+                "total_records": qs.count(),
+                "total_on_hand": total_on_hand,
+                "total_reserved": total_reserved,
+                "total_available": max(0, total_on_hand - total_reserved),
+                "low_stock_count": low_stock_count,
+                "active_warehouses": Warehouse.objects.filter(is_active=True).count(),
+            }
+        )
 
 
 @extend_schema(tags=["Inventory"], request=StockEntrySerializer)

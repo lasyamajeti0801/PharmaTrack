@@ -79,7 +79,7 @@
 | 074 | Phase 8 | Develop discount management | `feature/074-discount-management` | #74 | Done |
 | 075 | Phase 8 | Implement payment transaction recording | `feature/075-payment-transactions` | #75 | Done |
 | 076 | Phase 8 | Develop accounts receivable tracking | `feature/076-accounts-receivable` | #76 | Done |
-| 077 | Phase 8 | Implement supplier payable management | `feature/077-supplier-payables` | - | Pending |
+| 077 | Phase 8 | Implement supplier payable management | `feature/077-supplier-payables` | #77 | Done |
 | 078 | Phase 8 | Develop PDF invoice downloads | `feature/078-pdf-invoices` | - | Pending |
 | 079 | Phase 8 | Implement revenue analytics | `feature/079-revenue-analytics` | - | Pending |
 | 080 | Phase 8 | Develop financial reporting dashboard | `feature/080-financial-dashboard` | - | Pending |

@@ -13,6 +13,13 @@ from apps.inventory.services import StockOperationError
 from apps.notifications.models import NotificationCategory, NotificationSeverity
 from apps.notifications.services import emit_notification
 from apps.orders.models import SalesOrder, SalesOrderStatus
+from apps.procurement.models import (
+    PurchaseOrder,
+    PurchaseOrderStatus,
+    SupplierPayment,
+    SupplierPaymentStatus,
+)
+from apps.procurement.services import record_supplier_payment
 
 from .models import (
     DiscountRule,
@@ -354,3 +361,84 @@ def compute_accounts_receivable_aging() -> dict[str, Any]:
         "aging_buckets": {k: f"{v:.2f}" for k, v in buckets.items()},
         "customers": customer_rows,
     }
+
+
+def compute_supplier_payables() -> dict[str, Any]:
+    """Compute open supplier Purchase Order payables and overdue liabilities."""
+    today = date.today()
+    active_pos = list(
+        PurchaseOrder.objects.filter(
+            status__in=[
+                PurchaseOrderStatus.APPROVED,
+                PurchaseOrderStatus.ORDERED,
+                PurchaseOrderStatus.PARTIALLY_RECEIVED,
+                PurchaseOrderStatus.RECEIVED,
+            ]
+        )
+        .select_related("supplier")
+        .prefetch_related("payments")
+    )
+
+    total_payable = Decimal("0.00")
+    overdue_payable = Decimal("0.00")
+    payables_rows: list[dict[str, Any]] = []
+
+    for po in active_pos:
+        paid = sum(
+            (p.amount for p in po.payments.all() if p.status == SupplierPaymentStatus.COMPLETED),
+            Decimal("0.00"),
+        )
+        balance = max(Decimal("0.00"), po.total_amount - paid)
+        if balance <= Decimal("0.00"):
+            continue
+
+        base_date = po.approved_at.date() if po.approved_at else po.created_at.date()
+        due_date = base_date + timedelta(days=po.supplier.payment_terms_days)
+        is_overdue = today > due_date
+
+        total_payable += balance
+        if is_overdue:
+            overdue_payable += balance
+
+        payables_rows.append(
+            {
+                "purchase_order_id": str(po.id),
+                "po_number": po.po_number,
+                "supplier_id": str(po.supplier_id),
+                "supplier_code": po.supplier.code,
+                "supplier_name": po.supplier.name,
+                "po_status": po.status,
+                "total_amount": f"{po.total_amount:.2f}",
+                "paid_amount": f"{paid:.2f}",
+                "balance_due": f"{balance:.2f}",
+                "due_date": due_date.isoformat(),
+                "is_overdue": is_overdue,
+            }
+        )
+
+    return {
+        "total_payable": f"{total_payable:.2f}",
+        "overdue_payable": f"{overdue_payable:.2f}",
+        "open_po_count": len(payables_rows),
+        "payables": payables_rows,
+    }
+
+
+def settle_supplier_payable(
+    *,
+    payment_reference: str,
+    purchase_order: PurchaseOrder,
+    amount: Decimal,
+    payment_method: str,
+    notes: str = "",
+    performed_by: User | None = None,
+) -> SupplierPayment:
+    """Record a supplier payable settlement through procurement payment validation."""
+    return record_supplier_payment(
+        payment_reference=payment_reference,
+        purchase_order=purchase_order,
+        amount=amount,
+        payment_method=payment_method,
+        notes=notes,
+        performed_by=performed_by,
+    )

@@ -296,3 +296,76 @@ def transfer_stock(
         performed_by=performed_by,
     )
     return tx_out, tx_in
+
+
+@transaction.atomic
+def adjust_stock(
+    *,
+    medicine: Medicine,
+    warehouse: Warehouse,
+    quantity_delta: int,
+    reason: str,
+    performed_by: User | None = None,
+    location: WarehouseLocation | None = None,
+    reference_number: str = "",
+    idempotency_key: str | None = None,
+) -> StockTransaction:
+    """Atomically reconcile inventory balance up or down with mandatory audit reason."""
+    if quantity_delta == 0:
+        raise StockOperationError(
+            "Adjustment quantity_delta must be non-zero.", code="invalid_delta"
+        )
+    cleaned_reason = reason.strip()
+    if not cleaned_reason:
+        raise StockOperationError(
+            "An audit reason is required for inventory adjustments.", code="missing_reason"
+        )
+
+    _validate_location_for_warehouse(warehouse, location)
+    _check_idempotency(idempotency_key)
+
+    item, created = InventoryItem.objects.select_for_update().get_or_create(
+        medicine=medicine,
+        warehouse=warehouse,
+        location=location,
+        defaults={
+            "quantity_on_hand": 0,
+            "reserved_quantity": 0,
+            "reorder_threshold": medicine.reorder_level,
+        },
+    )
+    if not created:
+        item = InventoryItem.objects.select_for_update().get(pk=item.pk)
+
+    new_balance = item.quantity_on_hand + quantity_delta
+    if new_balance < 0:
+        raise StockOperationError(
+            "Adjustment would result in negative stock quantity.",
+            code="negative_stock_blocked",
+            status_code=409,
+        )
+    if new_balance < item.reserved_quantity:
+        raise StockOperationError(
+            f"Adjustment cannot reduce on-hand stock below reserved quantity "
+            f"({item.reserved_quantity}).",
+            code="below_reserved_stock",
+            status_code=409,
+        )
+
+    item.quantity_on_hand = new_balance
+    item.save(update_fields=["quantity_on_hand", "updated_at"])
+    if quantity_delta < 0:
+        evaluate_low_stock_alert(item)
+
+    return StockTransaction.objects.create(
+        inventory_item=item,
+        medicine=medicine,
+        warehouse=warehouse,
+        transaction_type=TransactionType.ADJUSTMENT,
+        quantity_delta=quantity_delta,
+        balance_after=item.quantity_on_hand,
+        reference_number=reference_number,
+        idempotency_key=idempotency_key or None,
+        reason=cleaned_reason,
+        performed_by=performed_by,
+    )

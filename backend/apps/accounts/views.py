@@ -22,6 +22,7 @@ from rest_framework_simplejwt.views import (
 from apps.core.responses import success_response
 
 from .models import User
+from .rbac import ROLE_MATRIX
 from .serializers import (
     ActivateAccountSerializer,
     LogoutSerializer,
@@ -161,3 +162,21 @@ class LogoutView(APIView):
             )
 
         return success_response(message="Logged out successfully.")
+
+
+@extend_schema(tags=["RBAC"])
+class MyPermissionsView(APIView):
+    """Return the authenticated user's role and effective permissions."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request: Request) -> Response:
+        user = request.user
+        display_name, perms = ROLE_MATRIX.get(user.role, (user.role, []))
+        return success_response(
+            data={
+                "role": user.role,
+                "role_display": display_name,
+                "permissions": perms,
+            }
+        )

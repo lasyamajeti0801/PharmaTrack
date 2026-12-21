@@ -5,6 +5,7 @@ from django.urls import path
 from .views import (
     ActivateAccountView,
     LogoutView,
+    MyPermissionsView,
     PharmaTrackTokenObtainPairView,
     PharmaTrackTokenRefreshView,
     PharmaTrackTokenVerifyView,
@@ -18,6 +19,7 @@ urlpatterns = [
     path("auth/activate/", ActivateAccountView.as_view(), name="activate"),
     path("auth/login/", PharmaTrackTokenObtainPairView.as_view(), name="login"),
     path("auth/logout/", LogoutView.as_view(), name="logout"),
+    path("auth/permissions/", MyPermissionsView.as_view(), name="my-permissions"),
     path("auth/token/", PharmaTrackTokenObtainPairView.as_view(), name="token-obtain-pair"),
     path("auth/token/refresh/", PharmaTrackTokenRefreshView.as_view(), name="token-refresh"),
     path("auth/token/verify/", PharmaTrackTokenVerifyView.as_view(), name="token-verify"),

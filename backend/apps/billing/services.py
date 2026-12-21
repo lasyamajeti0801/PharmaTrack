@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 from decimal import Decimal
+from typing import Any
 
 from django.db import transaction
 
@@ -256,3 +257,100 @@ def record_invoice_payment(
     )
     locked.save(update_fields=["amount_paid", "status", "updated_at"])
     return txn
+
+
+def flag_overdue_invoices() -> dict[str, Any]:
+    """Identify past-due open invoices, mark them OVERDUE, and notify Finance."""
+    today = date.today()
+    past_due = list(
+        Invoice.objects.filter(
+            due_date__lt=today,
+            status__in=[InvoiceStatus.ISSUED, InvoiceStatus.PARTIALLY_PAID],
+        ).select_related("customer")
+    )
+    flagged: list[str] = []
+    for inv in past_due:
+        if inv.balance_due <= Decimal("0.00"):
+            continue
+        inv.status = InvoiceStatus.OVERDUE
+        inv.save(update_fields=["status", "updated_at"])
+        flagged.append(inv.invoice_number)
+        emit_notification(
+            title=f"Invoice overdue: {inv.invoice_number}",
+            message=(
+                f"{inv.customer.name} invoice {inv.invoice_number} "
+                f"(${inv.balance_due} balance) passed due date {inv.due_date.isoformat()}."
+            ),
+            category=NotificationCategory.SYSTEM,
+            severity=NotificationSeverity.WARNING,
+            target_role=RoleChoices.FINANCE_MANAGER,
+            reference_key=f"overdue-invoice:{inv.id}",
+        )
+    return {"flagged_count": len(flagged), "invoice_numbers": flagged}
+
+
+def compute_accounts_receivable_aging() -> dict[str, Any]:
+    """Compute accounts receivable aging buckets and per-customer balances."""
+    today = date.today()
+    open_invoices = list(
+        Invoice.objects.filter(
+            status__in=[
+                InvoiceStatus.ISSUED,
+                InvoiceStatus.PARTIALLY_PAID,
+                InvoiceStatus.OVERDUE,
+            ]
+        ).select_related("customer")
+    )
+
+    buckets: dict[str, Decimal] = {
+        "current": Decimal("0.00"),
+        "1_30_days": Decimal("0.00"),
+        "31_60_days": Decimal("0.00"),
+        "61_plus_days": Decimal("0.00"),
+    }
+    by_customer: dict[str, dict[str, Any]] = {}
+    total_receivable = Decimal("0.00")
+    overdue_total = Decimal("0.00")
+
+    for inv in open_invoices:
+        bal = inv.balance_due
+        if bal <= Decimal("0.00"):
+            continue
+        total_receivable += bal
+        days_past = (today - inv.due_date).days
+        if days_past <= 0:
+            buckets["current"] += bal
+        elif days_past <= 30:
+            buckets["1_30_days"] += bal
+            overdue_total += bal
+        elif days_past <= 60:
+            buckets["31_60_days"] += bal
+            overdue_total += bal
+        else:
+            buckets["61_plus_days"] += bal
+            overdue_total += bal
+
+        entry = by_customer.setdefault(
+            inv.customer.code,
+            {
+                "customer_id": str(inv.customer_id),
+                "customer_code": inv.customer.code,
+                "customer_name": inv.customer.name,
+                "open_invoices": 0,
+                "balance_due": Decimal("0.00"),
+            },
+        )
+        entry["open_invoices"] += 1
+        entry["balance_due"] += bal
+
+    customer_rows = [
+        {**row, "balance_due": f"{row['balance_due']:.2f}"}
+        for row in sorted(by_customer.values(), key=lambda x: x["balance_due"], reverse=True)
+    ]
+    return {
+        "total_receivable": f"{total_receivable:.2f}",
+        "overdue_receivable": f"{overdue_total:.2f}",
+        "open_invoice_count": len(open_invoices),
+        "aging_buckets": {k: f"{v:.2f}" for k, v in buckets.items()},
+        "customers": customer_rows,
+    }

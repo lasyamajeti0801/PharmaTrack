@@ -2,7 +2,7 @@
 
 from django.contrib import admin
 
-from .models import PharmacyCustomer
+from .models import PharmacyCustomer, SalesOrder, SalesOrderItem
 
 
 @admin.register(PharmacyCustomer)
@@ -18,3 +18,16 @@ class PharmacyCustomerAdmin(admin.ModelAdmin):
     )
     list_filter = ("customer_type", "is_verified", "is_active")
     search_fields = ("code", "name", "pharmacy_license", "email")
+
+
+class SalesOrderItemInline(admin.TabularInline):
+    model = SalesOrderItem
+    extra = 0
+
+
+@admin.register(SalesOrder)
+class SalesOrderAdmin(admin.ModelAdmin):
+    list_display = ("order_number", "customer", "warehouse", "status", "total_amount", "created_at")
+    list_filter = ("status", "warehouse")
+    search_fields = ("order_number", "customer__code")
+    inlines = [SalesOrderItemInline]

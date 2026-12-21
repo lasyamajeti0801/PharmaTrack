@@ -13,8 +13,8 @@ from apps.accounts.models import RoleChoices
 from apps.accounts.permissions import roles_or_auditor_readonly
 from apps.core.responses import success_response
 
-from .models import PharmacyCustomer
-from .serializers import PharmacyCustomerSerializer
+from .models import PharmacyCustomer, SalesOrder
+from .serializers import PharmacyCustomerSerializer, SalesOrderSerializer
 
 
 @extend_schema(tags=["Pharmacy Customers"])
@@ -71,3 +71,28 @@ class PharmacyCustomerViewSet(viewsets.ModelViewSet):
             data=self.get_serializer(customer).data,
             message=f"Customer {customer.code} deactivated.",
         )
+
+
+@extend_schema(tags=["Sales Orders"])
+class SalesOrderViewSet(viewsets.ModelViewSet):
+    """Create and manage B2B pharmaceutical distribution sales orders."""
+
+    queryset = (
+        SalesOrder.objects.select_related("customer", "warehouse", "created_by", "approved_by")
+        .prefetch_related("items", "items__medicine")
+        .all()
+    )
+    serializer_class = SalesOrderSerializer
+    filterset_fields = ["status", "customer", "warehouse"]
+    search_fields = ["order_number", "customer__code", "customer__name", "warehouse__code"]
+    permission_classes = [
+        roles_or_auditor_readonly(
+            RoleChoices.PHARMACIST,
+            RoleChoices.WAREHOUSE_MANAGER,
+            RoleChoices.DISTRIBUTOR,
+            RoleChoices.FINANCE_MANAGER,
+        )
+    ]
+
+    def perform_create(self, serializer: SalesOrderSerializer) -> None:
+        serializer.save(created_by=self.request.user)

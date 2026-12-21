@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from datetime import date
+from typing import Any
 
 from django.db import transaction
 
 from apps.accounts.models import RoleChoices, User
-from apps.inventory.models import Warehouse, WarehouseLocation
-from apps.inventory.services import record_stock_entry
+from apps.inventory.models import InventoryItem, Warehouse, WarehouseLocation
+from apps.inventory.services import StockOperationError, record_stock_entry, record_stock_removal
 from apps.notifications.models import NotificationCategory, NotificationSeverity
 from apps.notifications.services import emit_notification
 from apps.products.models import Medicine
@@ -103,3 +104,92 @@ def scan_and_notify_expiring_batches() -> dict[str, int]:
         alerts_emitted += 1
 
     return {"scanned_batches": scanned, "alerts_emitted": alerts_emitted}
+
+
+@transaction.atomic
+def quarantine_batch(
+    batch: MedicineBatch,
+    *,
+    reason: str = "Expired or quality hold quarantine",
+    performed_by: User | None = None,
+    deduct_inventory: bool = True,
+) -> MedicineBatch:
+    """Quarantine a medicine batch and remove its unreserved units from active stock."""
+    locked = MedicineBatch.objects.select_for_update().select_related(
+        "medicine", "warehouse", "location"
+    ).get(pk=batch.pk)
+    if locked.status in (BatchStatus.QUARANTINED, BatchStatus.RECALLED):
+        raise StockOperationError(
+            f"Batch {locked.batch_number} is already {locked.status}.",
+            code="already_quarantined",
+            status_code=409,
+        )
+
+    if deduct_inventory and locked.quantity_remaining > 0:
+        item = (
+            InventoryItem.objects.select_for_update()
+            .filter(
+                medicine=locked.medicine,
+                warehouse=locked.warehouse,
+                location=locked.location,
+            )
+            .first()
+        )
+        deductible = min(locked.quantity_remaining, item.available_quantity) if item else 0
+        if deductible > 0:
+            record_stock_removal(
+                medicine=locked.medicine,
+                warehouse=locked.warehouse,
+                location=locked.location,
+                quantity=deductible,
+                reference_number=locked.batch_number,
+                idempotency_key=f"batch-quarantine:{locked.id}",
+                reason=f"Quarantine: {reason}"[:255],
+                performed_by=performed_by,
+            )
+
+    locked.status = BatchStatus.QUARANTINED
+    locked.quarantine_reason = (reason or "Quarantined")[:255]
+    locked.save(update_fields=["status", "quarantine_reason", "updated_at"])
+
+    emit_notification(
+        title=f"Batch quarantined: {locked.batch_number}",
+        message=(
+            f"Batch {locked.batch_number} ({locked.medicine.brand_name}, "
+            f"{locked.quantity_remaining} units) was quarantined in {locked.warehouse.code}. "
+            f"Reason: {locked.quarantine_reason}"
+        ),
+        category=NotificationCategory.EXPIRY,
+        severity=NotificationSeverity.CRITICAL,
+        target_role=RoleChoices.QC_OFFICER,
+        reference_key=f"quarantine:{locked.id}",
+        metadata={
+            "batch_id": str(locked.id),
+            "batch_number": locked.batch_number,
+            "quantity_remaining": locked.quantity_remaining,
+        },
+    )
+    return locked
+
+
+def quarantine_expired_batches(*, performed_by: User | None = None) -> dict[str, Any]:
+    """Identify all active expired batches and move them into quarantine."""
+    expired_batches = list(
+        MedicineBatch.objects.filter(
+            status=BatchStatus.ACTIVE,
+            expiry_date__lte=date.today(),
+            quantity_remaining__gt=0,
+        ).select_related("medicine", "warehouse", "location")
+    )
+    quarantined_numbers: list[str] = []
+    for batch in expired_batches:
+        quarantine_batch(
+            batch,
+            reason="Automatic quarantine: batch reached or passed expiry date",
+            performed_by=performed_by,
+        )
+        quarantined_numbers.append(batch.batch_number)
+    return {
+        "quarantined_count": len(quarantined_numbers),
+        "batch_numbers": quarantined_numbers,
+    }

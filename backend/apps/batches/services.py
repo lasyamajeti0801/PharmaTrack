@@ -17,6 +17,8 @@ from apps.products.models import Medicine
 
 from .models import (
     BatchStatus,
+    DamageDisposalStatus,
+    DamagedStockReport,
     ExpiryAlertConfig,
     MedicineBatch,
     MedicineRecall,
@@ -393,3 +395,87 @@ def complete_recall(recall: MedicineRecall) -> MedicineRecall:
     recall.completed_at = timezone.now()
     recall.save(update_fields=["status", "completed_at", "updated_at"])
     return recall
+
+
+@transaction.atomic
+def report_damaged_stock(
+    *,
+    report_number: str,
+    batch: MedicineBatch,
+    quantity_damaged: int,
+    cause: str,
+    notes: str = "",
+    performed_by: User | None = None,
+) -> DamagedStockReport:
+    """Log damaged batch quantity, deduct inventory when active, and notify QC."""
+    if quantity_damaged <= 0:
+        raise StockOperationError(
+            "Damaged quantity must be positive.",
+            code="invalid_quantity",
+        )
+
+    locked = (
+        MedicineBatch.objects.select_for_update()
+        .select_related("medicine", "warehouse", "location")
+        .get(pk=batch.pk)
+    )
+    if quantity_damaged > locked.quantity_remaining:
+        raise StockOperationError(
+            f"Damaged quantity ({quantity_damaged}) exceeds batch remaining "
+            f"({locked.quantity_remaining}).",
+            code="exceeds_batch_quantity",
+            status_code=409,
+        )
+
+    normalized_number = report_number.strip().upper()
+    if locked.status == BatchStatus.ACTIVE:
+        record_stock_removal(
+            medicine=locked.medicine,
+            warehouse=locked.warehouse,
+            location=locked.location,
+            quantity=quantity_damaged,
+            reference_number=normalized_number,
+            idempotency_key=f"damage:{normalized_number}",
+            reason=f"Damaged stock ({cause}): {notes or normalized_number}"[:255],
+            performed_by=performed_by,
+        )
+
+    locked.quantity_remaining -= quantity_damaged
+    if locked.quantity_remaining == 0 and locked.status == BatchStatus.ACTIVE:
+        locked.status = BatchStatus.DEPLETED
+    locked.save(update_fields=["quantity_remaining", "status", "updated_at"])
+
+    report = DamagedStockReport.objects.create(
+        report_number=normalized_number,
+        batch=locked,
+        warehouse=locked.warehouse,
+        quantity_damaged=quantity_damaged,
+        cause=cause,
+        notes=notes,
+        reported_by=performed_by,
+    )
+    emit_notification(
+        title=f"Damaged stock reported: {normalized_number}",
+        message=(
+            f"{quantity_damaged} units of batch {locked.batch_number} "
+            f"({locked.medicine.brand_name}) reported damaged ({cause}) in {locked.warehouse.code}."
+        ),
+        category=NotificationCategory.SYSTEM,
+        severity=NotificationSeverity.WARNING,
+        target_role=RoleChoices.QC_OFFICER,
+        reference_key=f"damage:{report.id}",
+        metadata={
+            "report_id": str(report.id),
+            "batch_id": str(locked.id),
+            "quantity_damaged": quantity_damaged,
+        },
+    )
+    return report
+
+
+def mark_damage_disposed(report: DamagedStockReport) -> DamagedStockReport:
+    """Mark a damaged stock report as inspected and safely disposed."""
+    report.disposal_status = DamageDisposalStatus.DISPOSED
+    report.disposed_at = timezone.now()
+    report.save(update_fields=["disposal_status", "disposed_at", "updated_at"])
+    return report

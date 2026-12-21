@@ -10,7 +10,7 @@ from apps.core.validators import validate_clean_code, validate_no_html_tags
 from apps.inventory.models import Warehouse
 from apps.products.models import Medicine
 
-from .models import ExpiryAlertConfig, MedicineBatch, MedicineRecall
+from .models import DamagedStockReport, ExpiryAlertConfig, MedicineBatch, MedicineRecall
 
 
 class ExpiryAlertConfigSerializer(serializers.ModelSerializer):
@@ -217,4 +217,54 @@ class MedicineRecallSerializer(serializers.ModelSerializer):
         return validate_no_html_tags(value)
 
     def validate_regulatory_authority(self, value: str) -> str:
+        return validate_no_html_tags(value)
+
+
+class DamagedStockReportSerializer(serializers.ModelSerializer):
+    """Serializer for reporting damaged pharmaceutical batch stock."""
+
+    batch_number = serializers.CharField(source="batch.batch_number", read_only=True)
+    medicine_sku = serializers.CharField(source="batch.medicine.sku", read_only=True)
+    medicine_name = serializers.CharField(source="batch.medicine.brand_name", read_only=True)
+    warehouse_code = serializers.CharField(source="warehouse.code", read_only=True)
+
+    class Meta:
+        model = DamagedStockReport
+        fields = (
+            "id",
+            "report_number",
+            "batch",
+            "batch_number",
+            "medicine_sku",
+            "medicine_name",
+            "warehouse",
+            "warehouse_code",
+            "quantity_damaged",
+            "cause",
+            "disposal_status",
+            "notes",
+            "reported_by",
+            "disposed_at",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = (
+            "id",
+            "warehouse",
+            "disposal_status",
+            "reported_by",
+            "disposed_at",
+            "created_at",
+            "updated_at",
+        )
+
+    def validate_report_number(self, value: str) -> str:
+        return validate_clean_code(value, "report_number").upper()
+
+    def validate_quantity_damaged(self, value: int) -> int:
+        if value <= 0:
+            raise serializers.ValidationError("Damaged quantity must be greater than zero.")
+        return value
+
+    def validate_notes(self, value: str) -> str:
         return validate_no_html_tags(value)

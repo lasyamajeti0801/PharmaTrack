@@ -17,8 +17,15 @@ from apps.core.responses import success_response
 from apps.inventory.services import StockOperationError
 
 from .filters import MedicineBatchFilter
-from .models import BatchStatus, ExpiryAlertConfig, MedicineBatch, MedicineRecall
+from .models import (
+    BatchStatus,
+    DamagedStockReport,
+    ExpiryAlertConfig,
+    MedicineBatch,
+    MedicineRecall,
+)
 from .serializers import (
+    DamagedStockReportSerializer,
     ExpiryAlertConfigSerializer,
     FEFOAllocationSerializer,
     MedicineBatchSerializer,
@@ -29,9 +36,11 @@ from .services import (
     allocate_fefo,
     complete_recall,
     issue_recall,
+    mark_damage_disposed,
     quarantine_batch,
     quarantine_expired_batches,
     register_batch,
+    report_damaged_stock,
     scan_and_notify_expiring_batches,
 )
 
@@ -264,4 +273,51 @@ class MedicineRecallViewSet(viewsets.ModelViewSet):
         return success_response(
             data=self.get_serializer(recall).data,
             message=f"Recall {recall.recall_number} marked completed.",
+        )
+
+
+@extend_schema(tags=["Damaged Stock"])
+class DamagedStockReportViewSet(viewsets.ModelViewSet):
+    """Report and dispose of damaged pharmaceutical stock."""
+
+    queryset = DamagedStockReport.objects.select_related(
+        "batch", "batch__medicine", "warehouse", "reported_by"
+    ).all()
+    serializer_class = DamagedStockReportSerializer
+    search_fields = ["report_number", "batch__batch_number", "batch__medicine__sku", "notes"]
+    filterset_fields = ["cause", "disposal_status", "warehouse", "batch"]
+    permission_classes = [
+        roles_or_auditor_readonly(
+            RoleChoices.WAREHOUSE_MANAGER,
+            RoleChoices.PHARMACIST,
+            RoleChoices.QC_OFFICER,
+        )
+    ]
+
+    def create(self, request: Request, *args: object, **kwargs: object) -> Response:
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            report = report_damaged_stock(
+                report_number=data["report_number"],
+                batch=data["batch"],
+                quantity_damaged=data["quantity_damaged"],
+                cause=data.get("cause", "physical_breakage"),
+                notes=data.get("notes", ""),
+                performed_by=request.user,
+            )
+        except StockOperationError as exc:
+            return Response(
+                {"success": False, "error": {"code": exc.code, "message": exc.message}},
+                status=exc.status_code,
+            )
+        return Response(self.get_serializer(report).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["post"])
+    def dispose(self, request: Request, pk: str | None = None) -> Response:
+        report = mark_damage_disposed(self.get_object())
+        return success_response(
+            data=self.get_serializer(report).data,
+            message=f"Damage report {report.report_number} marked disposed.",
         )

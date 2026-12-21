@@ -87,7 +87,7 @@
 | 082 | Phase 9 | Implement baseline demand forecasting | `feature/082-baseline-forecasting` | #82 | Done |
 | 083 | Phase 9 | Develop XGBoost demand prediction | `feature/083-xgboost-forecasting` | #83 | Done |
 | 084 | Phase 9 | Implement forecasting evaluation and accuracy reports | `feature/084-forecast-evaluation` | #84 | Done |
-| 085 | Phase 9 | Develop intelligent reorder recommendations | `feature/085-reorder-recommendations` | - | Pending |
+| 085 | Phase 9 | Develop intelligent reorder recommendations | `feature/085-reorder-recommendations` | #85 | Done |
 | 086 | Phase 9 | Implement stock shortage prediction | `feature/086-shortage-prediction` | - | Pending |
 | 087 | Phase 9 | Develop overstock risk detection | `feature/087-overstock-detection` | - | Pending |
 | 088 | Phase 9 | Implement inventory anomaly detection | `feature/088-anomaly-detection` | - | Pending |

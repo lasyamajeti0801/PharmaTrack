@@ -41,6 +41,8 @@ from .serializers import (
 from .services import (
     approve_purchase_order,
     cancel_purchase_order,
+    compute_all_supplier_analytics,
+    compute_supplier_performance,
     dispatch_purchase_order,
     receive_goods,
     record_supplier_payment,
@@ -114,6 +116,16 @@ class SupplierViewSet(viewsets.ModelViewSet):
             data=self.get_serializer(supplier).data,
             message=f"Supplier {supplier.code} suspended.",
         )
+
+    @action(detail=True, methods=["get"])
+    def performance(self, request: Request, pk: str | None = None) -> Response:
+        supplier = self.get_object()
+        return success_response(data=compute_supplier_performance(supplier))
+
+    @action(detail=False, methods=["get"])
+    def analytics(self, request: Request) -> Response:
+        scorecards = compute_all_supplier_analytics()
+        return success_response(data={"count": len(scorecards), "suppliers": scorecards})
 
 
 @extend_schema(tags=["Supplier Offerings"])

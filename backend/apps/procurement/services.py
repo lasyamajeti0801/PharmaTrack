@@ -22,6 +22,7 @@ from .models import (
     PurchaseOrder,
     PurchaseOrderItem,
     PurchaseOrderStatus,
+    Supplier,
     SupplierPayment,
     SupplierPaymentStatus,
 )
@@ -279,3 +280,70 @@ def record_supplier_payment(
         recorded_by=performed_by,
         notes=notes,
     )
+
+
+def compute_supplier_performance(supplier: Supplier) -> dict[str, Any]:
+    """Compute procurement spend, fulfillment rate, and reliability KPIs for a supplier."""
+    orders = list(
+        supplier.purchase_orders.exclude(status=PurchaseOrderStatus.CANCELLED)
+        .prefetch_related("items", "payments", "goods_receipts")
+        .all()
+    )
+    total_orders = len(orders)
+    total_spend = sum((po.total_amount for po in orders), Decimal("0.00"))
+
+    ordered_units = 0
+    received_units = 0
+    on_time_orders = 0
+    evaluated_deliveries = 0
+    for po in orders:
+        for line in po.items.all():
+            ordered_units += line.quantity_ordered
+            received_units += line.quantity_received
+        if po.expected_delivery_date:
+            receipts = list(po.goods_receipts.all())
+            if receipts:
+                evaluated_deliveries += 1
+                latest_receipt = max(r.received_date for r in receipts)
+                if latest_receipt <= po.expected_delivery_date:
+                    on_time_orders += 1
+
+    paid_amount = sum(
+        (
+            p.amount
+            for po in orders
+            for p in po.payments.all()
+            if p.status == SupplierPaymentStatus.COMPLETED
+        ),
+        Decimal("0.00"),
+    )
+    fulfillment_rate = (
+        round((received_units / ordered_units) * 100.0, 2) if ordered_units > 0 else 0.0
+    )
+    on_time_rate = (
+        round((on_time_orders / evaluated_deliveries) * 100.0, 2)
+        if evaluated_deliveries > 0
+        else float(supplier.reliability_score)
+    )
+    return {
+        "supplier_id": str(supplier.id),
+        "supplier_code": supplier.code,
+        "supplier_name": supplier.name,
+        "is_approved": supplier.is_approved,
+        "lead_time_days": supplier.lead_time_days,
+        "reliability_score": float(supplier.reliability_score),
+        "total_orders": total_orders,
+        "total_spend": f"{total_spend:.2f}",
+        "total_paid": f"{paid_amount:.2f}",
+        "outstanding_balance": f"{max(Decimal('0.00'), total_spend - paid_amount):.2f}",
+        "ordered_units": ordered_units,
+        "received_units": received_units,
+        "fulfillment_rate_pct": fulfillment_rate,
+        "on_time_delivery_rate_pct": on_time_rate,
+    }
+
+
+def compute_all_supplier_analytics() -> list[dict[str, Any]]:
+    """Return sorted supplier performance scorecards across all active suppliers."""
+    suppliers = Supplier.objects.filter(is_active=True).order_by("-reliability_score", "name")
+    return [compute_supplier_performance(s) for s in suppliers]

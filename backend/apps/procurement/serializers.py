@@ -7,7 +7,14 @@ from rest_framework import serializers
 
 from apps.core.validators import validate_clean_code, validate_no_html_tags
 
-from .models import PurchaseRequisition, PurchaseRequisitionItem, Supplier, SupplierMedicine
+from .models import (
+    PurchaseOrder,
+    PurchaseOrderItem,
+    PurchaseRequisition,
+    PurchaseRequisitionItem,
+    Supplier,
+    SupplierMedicine,
+)
 
 
 class SupplierMedicineSerializer(serializers.ModelSerializer):
@@ -167,3 +174,120 @@ class PurchaseRequisitionSerializer(serializers.ModelSerializer):
         for item_data in items_data:
             PurchaseRequisitionItem.objects.create(requisition=req, **item_data)
         return req
+
+
+class PurchaseOrderItemSerializer(serializers.ModelSerializer):
+    """Line item serializer for purchase orders."""
+
+    medicine_sku = serializers.CharField(source="medicine.sku", read_only=True)
+    medicine_name = serializers.CharField(source="medicine.brand_name", read_only=True)
+    line_total = serializers.DecimalField(max_digits=14, decimal_places=2, read_only=True)
+    remaining_quantity = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = PurchaseOrderItem
+        fields = (
+            "id",
+            "medicine",
+            "medicine_sku",
+            "medicine_name",
+            "quantity_ordered",
+            "quantity_received",
+            "remaining_quantity",
+            "unit_cost",
+            "line_total",
+        )
+        read_only_fields = ("id", "quantity_received", "remaining_quantity", "line_total")
+
+
+class PurchaseOrderSerializer(serializers.ModelSerializer):
+    """Nested purchase order serializer validating supplier approval & calculating totals."""
+
+    items = PurchaseOrderItemSerializer(many=True)
+    supplier_code = serializers.CharField(source="supplier.code", read_only=True)
+    supplier_name = serializers.CharField(source="supplier.name", read_only=True)
+    warehouse_code = serializers.CharField(source="warehouse.code", read_only=True)
+
+    class Meta:
+        model = PurchaseOrder
+        fields = (
+            "id",
+            "po_number",
+            "supplier",
+            "supplier_code",
+            "supplier_name",
+            "warehouse",
+            "warehouse_code",
+            "requisition",
+            "status",
+            "expected_delivery_date",
+            "total_amount",
+            "created_by",
+            "approved_by",
+            "approved_at",
+            "notes",
+            "items",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = (
+            "id",
+            "status",
+            "total_amount",
+            "created_by",
+            "approved_by",
+            "approved_at",
+            "created_at",
+            "updated_at",
+        )
+
+    def validate_po_number(self, value: str) -> str:
+        return validate_clean_code(value, "po_number").upper()
+
+    def validate_notes(self, value: str) -> str:
+        return validate_no_html_tags(value)
+
+    def validate_supplier(self, supplier: Supplier) -> Supplier:
+        if not supplier.is_active or not supplier.is_approved:
+            raise serializers.ValidationError(
+                "Purchase orders can only be issued to active, approved suppliers."
+            )
+        return supplier
+
+    def validate_items(self, items: list[dict]) -> list[dict]:
+        if not items:
+            raise serializers.ValidationError("At least one PO line item is required.")
+        seen: set = set()
+        for item in items:
+            med_id = item["medicine"].id
+            if med_id in seen:
+                raise serializers.ValidationError("Duplicate medicine in PO line items.")
+            seen.add(med_id)
+        return items
+
+    @transaction.atomic
+    def create(self, validated_data: dict) -> PurchaseOrder:
+        items_data = validated_data.pop("items")
+        po = PurchaseOrder.objects.create(**validated_data)
+        for item_data in items_data:
+            PurchaseOrderItem.objects.create(purchase_order=po, **item_data)
+        po.recalculate_total()
+        return po
+
+
+class GeneratePOFromRequisitionSerializer(serializers.Serializer):
+    """Input payload to convert an approved PurchaseRequisition into a PurchaseOrder."""
+
+    requisition = serializers.PrimaryKeyRelatedField(queryset=PurchaseRequisition.objects.all())
+    supplier = serializers.PrimaryKeyRelatedField(
+        queryset=Supplier.objects.filter(is_active=True, is_approved=True)
+    )
+    po_number = serializers.CharField(max_length=64)
+    expected_delivery_date = serializers.DateField(required=False, allow_null=True)
+    notes = serializers.CharField(required=False, default="", allow_blank=True)
+
+    def validate_po_number(self, value: str) -> str:
+        return validate_clean_code(value, "po_number").upper()
+
+    def validate_notes(self, value: str) -> str:
+        return validate_no_html_tags(value)

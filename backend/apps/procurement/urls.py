@@ -3,7 +3,12 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from .views import PurchaseRequisitionViewSet, SupplierMedicineViewSet, SupplierViewSet
+from .views import (
+    PurchaseOrderViewSet,
+    PurchaseRequisitionViewSet,
+    SupplierMedicineViewSet,
+    SupplierViewSet,
+)
 
 app_name = "procurement"
 
@@ -13,6 +18,7 @@ router.register("supplier-offerings", SupplierMedicineViewSet, basename="supplie
 router.register(
     "purchase-requisitions", PurchaseRequisitionViewSet, basename="purchase-requisition"
 )
+router.register("purchase-orders", PurchaseOrderViewSet, basename="purchase-order")
 
 urlpatterns = [
     path("", include(router.urls)),

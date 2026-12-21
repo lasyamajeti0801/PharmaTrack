@@ -8,7 +8,38 @@ from rest_framework import serializers
 
 from apps.core.validators import validate_clean_code, validate_no_html_tags
 
-from .models import MedicineBatch
+from .models import ExpiryAlertConfig, MedicineBatch
+
+
+class ExpiryAlertConfigSerializer(serializers.ModelSerializer):
+    """Serializer for configurable category/global expiry alert thresholds."""
+
+    category_code = serializers.CharField(source="category.code", read_only=True, default="")
+
+    class Meta:
+        model = ExpiryAlertConfig
+        fields = (
+            "id",
+            "name",
+            "category",
+            "category_code",
+            "warning_days",
+            "critical_days",
+            "notify_role",
+            "is_active",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = ("id", "created_at", "updated_at")
+
+    def validate(self, attrs: dict) -> dict:
+        warn = attrs.get("warning_days", getattr(self.instance, "warning_days", 60))
+        crit = attrs.get("critical_days", getattr(self.instance, "critical_days", 15))
+        if crit > warn:
+            raise serializers.ValidationError(
+                {"critical_days": "Critical days cannot exceed warning days."}
+            )
+        return attrs
 
 
 class MedicineBatchSerializer(serializers.ModelSerializer):

@@ -3,11 +3,12 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from .views import MedicineBatchViewSet
+from .views import ExpiryAlertConfigViewSet, MedicineBatchViewSet
 
 app_name = "batches"
 
 router = DefaultRouter()
+router.register("expiry-alert-configs", ExpiryAlertConfigViewSet, basename="expiry-alert-config")
 router.register("batches", MedicineBatchViewSet, basename="batch")
 
 urlpatterns = [

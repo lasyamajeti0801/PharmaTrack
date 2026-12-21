@@ -5,6 +5,7 @@ from django.contrib import admin
 from .models import (
     DeliveryCheckpoint,
     Distributor,
+    OrderReturn,
     PharmacyCustomer,
     SalesOrder,
     SalesOrderItem,
@@ -73,3 +74,18 @@ class DistributorAdmin(admin.ModelAdmin):
     )
     list_filter = ("supports_cold_chain", "is_active")
     search_fields = ("code", "name", "license_number", "coverage_region")
+
+
+@admin.register(OrderReturn)
+class OrderReturnAdmin(admin.ModelAdmin):
+    list_display = (
+        "return_number",
+        "sales_order",
+        "batch",
+        "quantity_returned",
+        "condition",
+        "status",
+        "restocked",
+    )
+    list_filter = ("condition", "status", "restocked")
+    search_fields = ("return_number", "sales_order__order_number", "batch__batch_number")

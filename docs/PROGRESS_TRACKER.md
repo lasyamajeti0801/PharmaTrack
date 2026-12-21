@@ -70,7 +70,7 @@
 | 065 | Phase 7 | Implement shipment management | `feature/065-shipment-management` | #65 | Done |
 | 066 | Phase 7 | Develop delivery status tracking | `feature/066-delivery-tracking` | #66 | Done |
 | 067 | Phase 7 | Implement distributor management | `feature/067-distributor-management` | #67 | Done |
-| 068 | Phase 7 | Develop order cancellation and returns | `feature/068-cancellations-returns` | - | Pending |
+| 068 | Phase 7 | Develop order cancellation and returns | `feature/068-cancellations-returns` | #68 | Done |
 | 069 | Phase 7 | Implement proof-of-delivery management | `feature/069-proof-of-delivery` | - | Pending |
 | 070 | Phase 7 | Create distribution analytics dashboard | `feature/070-distribution-analytics` | - | Pending |
 | 071 | Phase 8 | Implement invoice database architecture | `feature/071-invoice-architecture` | - | Pending |

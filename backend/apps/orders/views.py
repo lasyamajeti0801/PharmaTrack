@@ -14,10 +14,11 @@ from apps.accounts.permissions import roles_or_auditor_readonly
 from apps.core.responses import success_response
 from apps.inventory.services import StockOperationError
 
-from .models import Distributor, PharmacyCustomer, SalesOrder, Shipment
+from .models import Distributor, OrderReturn, PharmacyCustomer, SalesOrder, Shipment
 from .serializers import (
     DeliveryCheckpointSerializer,
     DistributorSerializer,
+    OrderReturnSerializer,
     PharmacyCustomerSerializer,
     SalesOrderSerializer,
     ShipmentSerializer,
@@ -26,7 +27,9 @@ from .serializers import (
 from .services import (
     approve_sales_order,
     assign_distributor_to_shipment,
+    cancel_sales_order,
     create_shipment,
+    process_order_return,
     reject_sales_order,
     release_order_reservation,
     reserve_order_stock,
@@ -186,6 +189,23 @@ class SalesOrderViewSet(viewsets.ModelViewSet):
             message=f"Reservation released for sales order {order.order_number}.",
         )
 
+    @action(detail=True, methods=["post"])
+    def cancel(self, request: Request, pk: str | None = None) -> Response:
+        reason = str(request.data.get("reason", ""))[:255]
+        try:
+            order = cancel_sales_order(
+                self.get_object(), reason=reason, performed_by=request.user
+            )
+        except StockOperationError as exc:
+            return Response(
+                {"success": False, "error": {"code": exc.code, "message": exc.message}},
+                status=exc.status_code,
+            )
+        return success_response(
+            data=self.get_serializer(order).data,
+            message=f"Sales order {order.order_number} cancelled.",
+        )
+
 
 @extend_schema(tags=["Shipments"])
 class ShipmentViewSet(viewsets.ModelViewSet):
@@ -317,3 +337,43 @@ class DistributorViewSet(viewsets.ModelViewSet):
             RoleChoices.DISTRIBUTOR,
         )
     ]
+
+
+@extend_schema(tags=["Order Returns"])
+class OrderReturnViewSet(viewsets.ModelViewSet):
+    """Process customer pharmaceutical returns and route intact vs damaged stock."""
+
+    queryset = OrderReturn.objects.select_related(
+        "sales_order", "batch", "inspected_by"
+    ).all()
+    serializer_class = OrderReturnSerializer
+    filterset_fields = ["condition", "status", "restocked", "sales_order"]
+    search_fields = ["return_number", "sales_order__order_number", "batch__batch_number"]
+    permission_classes = [
+        roles_or_auditor_readonly(
+            RoleChoices.WAREHOUSE_MANAGER,
+            RoleChoices.QC_OFFICER,
+            RoleChoices.PHARMACIST,
+        )
+    ]
+
+    def create(self, request: Request, *args: object, **kwargs: object) -> Response:
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            ret = process_order_return(
+                return_number=data["return_number"],
+                sales_order=data["sales_order"],
+                batch=data["batch"],
+                quantity_returned=data["quantity_returned"],
+                condition=data.get("condition", "intact"),
+                reason=data["reason"],
+                performed_by=request.user,
+            )
+        except StockOperationError as exc:
+            return Response(
+                {"success": False, "error": {"code": exc.code, "message": exc.message}},
+                status=exc.status_code,
+            )
+        return Response(self.get_serializer(ret).data, status=status.HTTP_201_CREATED)

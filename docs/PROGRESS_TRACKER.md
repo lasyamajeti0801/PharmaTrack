@@ -35,7 +35,7 @@
 | 030 | Phase 3 | Develop medicine catalog import and export | `feature/030-catalog-import-export` | #30 | Done |
 | 031 | Phase 4 | Create inventory database architecture | `feature/031-inventory-architecture` | #31 | Done |
 | 032 | Phase 4 | Implement warehouse registration | `feature/032-warehouse-registration` | #32 | Done |
-| 033 | Phase 4 | Develop warehouse location management | `feature/033-warehouse-locations` | - | Pending |
+| 033 | Phase 4 | Develop warehouse location management | `feature/033-warehouse-locations` | #33 | Done |
 | 034 | Phase 4 | Implement stock entry operations | `feature/034-stock-entry` | - | Pending |
 | 035 | Phase 4 | Develop stock removal operations | `feature/035-stock-removal` | - | Pending |
 | 036 | Phase 4 | Implement inter-warehouse stock transfers | `feature/036-warehouse-transfers` | - | Pending |

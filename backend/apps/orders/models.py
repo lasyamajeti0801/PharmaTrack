@@ -381,3 +381,34 @@ class OrderReturn(UUIDTimeStampedModel):
 
     def __str__(self) -> str:
         return f"{self.return_number} ({self.sales_order.order_number}: {self.status})"
+
+
+class ProofOfDelivery(UUIDTimeStampedModel):
+    """Tamper-evident electronic delivery sign-off for a dispatched pharmaceutical Shipment."""
+
+    shipment = models.OneToOneField(
+        Shipment,
+        on_delete=models.CASCADE,
+        related_name="proof_of_delivery",
+    )
+    recipient_name = models.CharField(max_length=140)
+    recipient_title = models.CharField(max_length=120, blank=True)
+    signature_hash = models.CharField(max_length=64)
+    package_intact = models.BooleanField(default=True)
+    temperature_verified = models.BooleanField(default=True)
+    delivered_at = models.DateTimeField()
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="proofs_of_delivery",
+    )
+    notes = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        ordering = ["-delivered_at"]
+        verbose_name_plural = "Proofs of delivery"
+
+    def __str__(self) -> str:
+        return f"POD {self.shipment.shipment_number} ({self.recipient_name})"

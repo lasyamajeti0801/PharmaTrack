@@ -12,6 +12,7 @@ from .models import (
     Distributor,
     OrderReturn,
     PharmacyCustomer,
+    ProofOfDelivery,
     SalesOrder,
     SalesOrderItem,
     Shipment,
@@ -329,4 +330,47 @@ class OrderReturnSerializer(serializers.ModelSerializer):
         return validate_clean_code(value, "return_number").upper()
 
     def validate_reason(self, value: str) -> str:
+        return validate_no_html_tags(value)
+
+
+class ProofOfDeliverySerializer(serializers.ModelSerializer):
+    """Serializer for tamper-evident electronic Proof of Delivery sign-off."""
+
+    shipment_number = serializers.CharField(source="shipment.shipment_number", read_only=True)
+    order_number = serializers.CharField(
+        source="shipment.sales_order.order_number", read_only=True
+    )
+
+    class Meta:
+        model = ProofOfDelivery
+        fields = (
+            "id",
+            "shipment",
+            "shipment_number",
+            "order_number",
+            "recipient_name",
+            "recipient_title",
+            "signature_hash",
+            "package_intact",
+            "temperature_verified",
+            "delivered_at",
+            "recorded_by",
+            "notes",
+            "created_at",
+        )
+        read_only_fields = (
+            "id",
+            "signature_hash",
+            "delivered_at",
+            "recorded_by",
+            "created_at",
+        )
+
+    def validate_recipient_name(self, value: str) -> str:
+        return validate_no_html_tags(value)
+
+    def validate_recipient_title(self, value: str) -> str:
+        return validate_no_html_tags(value)
+
+    def validate_notes(self, value: str) -> str:
         return validate_no_html_tags(value)

@@ -7,6 +7,7 @@ from .models import (
     Distributor,
     OrderReturn,
     PharmacyCustomer,
+    ProofOfDelivery,
     SalesOrder,
     SalesOrderItem,
     Shipment,
@@ -89,3 +90,16 @@ class OrderReturnAdmin(admin.ModelAdmin):
     )
     list_filter = ("condition", "status", "restocked")
     search_fields = ("return_number", "sales_order__order_number", "batch__batch_number")
+
+
+@admin.register(ProofOfDelivery)
+class ProofOfDeliveryAdmin(admin.ModelAdmin):
+    list_display = (
+        "shipment",
+        "recipient_name",
+        "package_intact",
+        "temperature_verified",
+        "delivered_at",
+    )
+    list_filter = ("package_intact", "temperature_verified")
+    search_fields = ("shipment__shipment_number", "recipient_name")

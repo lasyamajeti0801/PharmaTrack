@@ -14,12 +14,20 @@ from apps.accounts.permissions import roles_or_auditor_readonly
 from apps.core.responses import success_response
 from apps.inventory.services import StockOperationError
 
-from .models import Distributor, OrderReturn, PharmacyCustomer, SalesOrder, Shipment
+from .models import (
+    Distributor,
+    OrderReturn,
+    PharmacyCustomer,
+    ProofOfDelivery,
+    SalesOrder,
+    Shipment,
+)
 from .serializers import (
     DeliveryCheckpointSerializer,
     DistributorSerializer,
     OrderReturnSerializer,
     PharmacyCustomerSerializer,
+    ProofOfDeliverySerializer,
     SalesOrderSerializer,
     ShipmentSerializer,
     UpdateDeliveryStatusSerializer,
@@ -30,6 +38,7 @@ from .services import (
     cancel_sales_order,
     create_shipment,
     process_order_return,
+    record_proof_of_delivery,
     reject_sales_order,
     release_order_reservation,
     reserve_order_stock,
@@ -321,6 +330,47 @@ class ShipmentViewSet(viewsets.ModelViewSet):
             message=f"Distributor {distributor.code} assigned to {updated.shipment_number}.",
         )
 
+    @action(detail=True, methods=["post"], url_path="proof-of-delivery")
+    def proof_of_delivery(self, request: Request, pk: str | None = None) -> Response:
+        shipment = self.get_object()
+        if hasattr(shipment, "proof_of_delivery"):
+            return Response(
+                {
+                    "success": False,
+                    "error": {
+                        "code": "pod_already_recorded",
+                        "message": (
+                            f"Proof of Delivery already recorded for {shipment.shipment_number}."
+                        ),
+                    },
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        payload = {**request.data, "shipment": str(shipment.id)}
+        serializer = ProofOfDeliverySerializer(data=payload)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            pod = record_proof_of_delivery(
+                shipment=shipment,
+                recipient_name=data["recipient_name"],
+                recipient_title=data.get("recipient_title", ""),
+                package_intact=data.get("package_intact", True),
+                temperature_verified=data.get("temperature_verified", True),
+                notes=data.get("notes", ""),
+                performed_by=request.user,
+            )
+        except StockOperationError as exc:
+            return Response(
+                {"success": False, "error": {"code": exc.code, "message": exc.message}},
+                status=exc.status_code,
+            )
+        return success_response(
+            data=ProofOfDeliverySerializer(pod).data,
+            message=f"Proof of Delivery captured for {shipment.shipment_number}.",
+            status_code=status.HTTP_201_CREATED,
+        )
+
 
 @extend_schema(tags=["Distributors"])
 class DistributorViewSet(viewsets.ModelViewSet):
@@ -377,3 +427,43 @@ class OrderReturnViewSet(viewsets.ModelViewSet):
                 status=exc.status_code,
             )
         return Response(self.get_serializer(ret).data, status=status.HTTP_201_CREATED)
+
+
+@extend_schema(tags=["Proof of Delivery"])
+class ProofOfDeliveryViewSet(viewsets.ModelViewSet):
+    """Capture and inspect verified delivery receipts for outbound shipments."""
+
+    queryset = ProofOfDelivery.objects.select_related(
+        "shipment", "shipment__sales_order", "recorded_by"
+    ).all()
+    serializer_class = ProofOfDeliverySerializer
+    filterset_fields = ["package_intact", "temperature_verified", "shipment"]
+    search_fields = ["shipment__shipment_number", "recipient_name", "signature_hash"]
+    permission_classes = [
+        roles_or_auditor_readonly(
+            RoleChoices.DISTRIBUTOR,
+            RoleChoices.WAREHOUSE_MANAGER,
+            RoleChoices.PHARMACIST,
+        )
+    ]
+
+    def create(self, request: Request, *args: object, **kwargs: object) -> Response:
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            pod = record_proof_of_delivery(
+                shipment=data["shipment"],
+                recipient_name=data["recipient_name"],
+                recipient_title=data.get("recipient_title", ""),
+                package_intact=data.get("package_intact", True),
+                temperature_verified=data.get("temperature_verified", True),
+                notes=data.get("notes", ""),
+                performed_by=request.user,
+            )
+        except StockOperationError as exc:
+            return Response(
+                {"success": False, "error": {"code": exc.code, "message": exc.message}},
+                status=exc.status_code,
+            )
+        return Response(self.get_serializer(pod).data, status=status.HTTP_201_CREATED)

@@ -44,7 +44,7 @@ class InvoiceViewSet(viewsets.ModelViewSet):
     """Generate, inspect, and manage customer billing invoices."""
 
     queryset = (
-        Invoice.objects.select_related("customer", "sales_order")
+        Invoice.objects.select_related("customer", "sales_order", "tax_rule", "discount_rule")
         .prefetch_related("items", "items__medicine")
         .all()
     )

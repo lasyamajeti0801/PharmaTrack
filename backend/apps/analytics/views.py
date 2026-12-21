@@ -14,6 +14,7 @@ from apps.core.responses import success_response
 
 from .services import (
     get_reorder_recommendations,
+    get_shortage_predictions,
     run_baseline_forecast,
     run_forecast_evaluation,
     run_preprocessing_summary,
@@ -89,3 +90,11 @@ class AnalyticsViewSet(viewsets.ViewSet):
         except ValueError:
             horizon = 30
         return success_response(data=get_reorder_recommendations(horizon_days=horizon))
+
+    @action(detail=False, methods=["get"], url_path="shortage-risk")
+    def shortage_risk(self, request: Request) -> Response:
+        try:
+            horizon = max(7, min(int(request.query_params.get("horizon_days", "30")), 90))
+        except ValueError:
+            horizon = 30
+        return success_response(data=get_shortage_predictions(horizon_days=horizon))

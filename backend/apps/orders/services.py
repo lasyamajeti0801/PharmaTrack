@@ -17,6 +17,7 @@ from apps.notifications.services import emit_notification
 
 from .models import (
     DeliveryCheckpoint,
+    Distributor,
     OrderBatchReservation,
     SalesOrder,
     SalesOrderStatus,
@@ -301,6 +302,7 @@ def create_shipment(
     shipment_number: str,
     sales_order: SalesOrder,
     carrier_name: str,
+    distributor: Distributor | None = None,
     tracking_number: str = "",
     estimated_arrival: date | None = None,
     cold_chain_container: bool | None = None,
@@ -328,6 +330,19 @@ def create_shipment(
         if cold_chain_container is not None
         else any(line.medicine.cold_chain_required for line in locked.items.all())
     )
+    if distributor is not None:
+        if not distributor.is_active:
+            raise StockOperationError(
+                f"Distributor {distributor.code} is inactive.",
+                code="inactive_distributor",
+                status_code=409,
+            )
+        if needs_cold and not distributor.supports_cold_chain:
+            raise StockOperationError(
+                f"Distributor {distributor.code} lacks cold-chain fleet capability.",
+                code="distributor_cold_chain_mismatch",
+                status_code=409,
+            )
 
     for line in locked.items.all():
         reservations = list(
@@ -372,7 +387,8 @@ def create_shipment(
         shipment_number=shipment_number.strip().upper(),
         sales_order=locked,
         warehouse=locked.warehouse,
-        carrier_name=carrier_name,
+        distributor=distributor,
+        carrier_name=carrier_name or (distributor.name if distributor else "Fleet"),
         tracking_number=tracking_number.strip().upper(),
         status=ShipmentStatus.IN_TRANSIT,
         cold_chain_container=needs_cold,
@@ -448,4 +464,28 @@ def update_delivery_status(
             target_role=RoleChoices.WAREHOUSE_MANAGER,
             reference_key=f"shipment-delay:{locked.id}:{location_name}",
         )
+    return locked
+
+
+@transaction.atomic
+def assign_distributor_to_shipment(
+    shipment: Shipment, *, distributor: Distributor
+) -> Shipment:
+    """Assign an active distributor to a shipment while validating cold-chain capability."""
+    locked = Shipment.objects.select_for_update().get(pk=shipment.pk)
+    if not distributor.is_active:
+        raise StockOperationError(
+            f"Distributor {distributor.code} is inactive.",
+            code="inactive_distributor",
+            status_code=409,
+        )
+    if locked.cold_chain_container and not distributor.supports_cold_chain:
+        raise StockOperationError(
+            f"Distributor {distributor.code} lacks cold-chain support for this shipment.",
+            code="distributor_cold_chain_mismatch",
+            status_code=409,
+        )
+    locked.distributor = distributor
+    locked.carrier_name = distributor.name
+    locked.save(update_fields=["distributor", "carrier_name", "updated_at"])
     return locked

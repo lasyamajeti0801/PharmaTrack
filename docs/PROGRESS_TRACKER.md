@@ -69,7 +69,7 @@
 | 064 | Phase 7 | Develop stock reservation functionality | `feature/064-stock-reservation` | #64 | Done |
 | 065 | Phase 7 | Implement shipment management | `feature/065-shipment-management` | #65 | Done |
 | 066 | Phase 7 | Develop delivery status tracking | `feature/066-delivery-tracking` | #66 | Done |
-| 067 | Phase 7 | Implement distributor management | `feature/067-distributor-management` | - | Pending |
+| 067 | Phase 7 | Implement distributor management | `feature/067-distributor-management` | #67 | Done |
 | 068 | Phase 7 | Develop order cancellation and returns | `feature/068-cancellations-returns` | - | Pending |
 | 069 | Phase 7 | Implement proof-of-delivery management | `feature/069-proof-of-delivery` | - | Pending |
 | 070 | Phase 7 | Create distribution analytics dashboard | `feature/070-distribution-analytics` | - | Pending |

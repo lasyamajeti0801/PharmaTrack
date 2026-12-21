@@ -14,9 +14,10 @@ from apps.accounts.permissions import roles_or_auditor_readonly
 from apps.core.responses import success_response
 from apps.inventory.services import StockOperationError
 
-from .models import PharmacyCustomer, SalesOrder, Shipment
+from .models import Distributor, PharmacyCustomer, SalesOrder, Shipment
 from .serializers import (
     DeliveryCheckpointSerializer,
+    DistributorSerializer,
     PharmacyCustomerSerializer,
     SalesOrderSerializer,
     ShipmentSerializer,
@@ -24,6 +25,7 @@ from .serializers import (
 )
 from .services import (
     approve_sales_order,
+    assign_distributor_to_shipment,
     create_shipment,
     reject_sales_order,
     release_order_reservation,
@@ -190,10 +192,16 @@ class ShipmentViewSet(viewsets.ModelViewSet):
     """Manage outbound pharmaceutical shipments and carrier dispatch."""
 
     queryset = Shipment.objects.select_related(
-        "sales_order", "sales_order__customer", "warehouse", "dispatched_by"
+        "sales_order", "sales_order__customer", "warehouse", "distributor", "dispatched_by"
     ).all()
     serializer_class = ShipmentSerializer
-    filterset_fields = ["status", "warehouse", "cold_chain_container", "sales_order"]
+    filterset_fields = [
+        "status",
+        "warehouse",
+        "distributor",
+        "cold_chain_container",
+        "sales_order",
+    ]
     search_fields = [
         "shipment_number",
         "tracking_number",
@@ -217,6 +225,7 @@ class ShipmentViewSet(viewsets.ModelViewSet):
                 shipment_number=data["shipment_number"],
                 sales_order=data["sales_order"],
                 carrier_name=data["carrier_name"],
+                distributor=data.get("distributor"),
                 tracking_number=data.get("tracking_number", ""),
                 estimated_arrival=data.get("estimated_arrival"),
                 cold_chain_container=data.get("cold_chain_container"),
@@ -267,3 +276,44 @@ class ShipmentViewSet(viewsets.ModelViewSet):
                 "checkpoints": DeliveryCheckpointSerializer(checkpoints, many=True).data,
             }
         )
+
+    @action(detail=True, methods=["post"], url_path="assign-distributor")
+    def assign_distributor(self, request: Request, pk: str | None = None) -> Response:
+        dist_id = request.data.get("distributor")
+        distributor = Distributor.objects.filter(pk=dist_id).first()
+        if distributor is None:
+            return Response(
+                {
+                    "success": False,
+                    "error": {"code": "not_found", "message": "Distributor not found."},
+                },
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        try:
+            updated = assign_distributor_to_shipment(self.get_object(), distributor=distributor)
+        except StockOperationError as exc:
+            return Response(
+                {"success": False, "error": {"code": exc.code, "message": exc.message}},
+                status=exc.status_code,
+            )
+        return success_response(
+            data=self.get_serializer(updated).data,
+            message=f"Distributor {distributor.code} assigned to {updated.shipment_number}.",
+        )
+
+
+@extend_schema(tags=["Distributors"])
+class DistributorViewSet(viewsets.ModelViewSet):
+    """Manage authorized pharmaceutical logistics and cold-chain distributors."""
+
+    queryset = Distributor.objects.all()
+    serializer_class = DistributorSerializer
+    filterset_fields = ["supports_cold_chain", "is_active"]
+    search_fields = ["code", "name", "license_number", "coverage_region"]
+    permission_classes = [
+        roles_or_auditor_readonly(
+            RoleChoices.WAREHOUSE_MANAGER,
+            RoleChoices.PHARMACIST,
+            RoleChoices.DISTRIBUTOR,
+        )
+    ]

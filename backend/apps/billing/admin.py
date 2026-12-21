@@ -2,7 +2,7 @@
 
 from django.contrib import admin
 
-from .models import DiscountRule, Invoice, InvoiceItem, TaxRule
+from .models import DiscountRule, Invoice, InvoiceItem, PaymentTransaction, TaxRule
 
 
 @admin.register(TaxRule)
@@ -37,3 +37,18 @@ class InvoiceAdmin(admin.ModelAdmin):
     list_filter = ("status", "due_date", "currency")
     search_fields = ("invoice_number", "customer__code", "customer__name")
     inlines = [InvoiceItemInline]
+
+
+@admin.register(PaymentTransaction)
+class PaymentTransactionAdmin(admin.ModelAdmin):
+    list_display = (
+        "transaction_reference",
+        "invoice",
+        "customer",
+        "amount",
+        "payment_method",
+        "status",
+        "paid_at",
+    )
+    list_filter = ("status", "payment_method", "paid_at")
+    search_fields = ("transaction_reference", "invoice__invoice_number", "customer__code")

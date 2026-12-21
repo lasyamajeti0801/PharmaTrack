@@ -7,13 +7,23 @@ from decimal import Decimal
 
 from django.db import transaction
 
-from apps.accounts.models import RoleChoices
+from apps.accounts.models import RoleChoices, User
 from apps.inventory.services import StockOperationError
 from apps.notifications.models import NotificationCategory, NotificationSeverity
 from apps.notifications.services import emit_notification
 from apps.orders.models import SalesOrder, SalesOrderStatus
 
-from .models import DiscountRule, DiscountType, Invoice, InvoiceItem, InvoiceStatus, TaxRule
+from .models import (
+    DiscountRule,
+    DiscountType,
+    Invoice,
+    InvoiceItem,
+    InvoiceStatus,
+    PaymentMethod,
+    PaymentStatus,
+    PaymentTransaction,
+    TaxRule,
+)
 
 
 @transaction.atomic
@@ -188,3 +198,61 @@ def void_invoice(invoice: Invoice, *, reason: str = "") -> Invoice:
         locked.notes = f"{locked.notes}\nVoided: {reason}".strip()
     locked.save(update_fields=["status", "notes", "updated_at"])
     return locked
+
+
+@transaction.atomic
+def record_invoice_payment(
+    *,
+    transaction_reference: str,
+    invoice: Invoice,
+    amount: Decimal,
+    payment_method: str = PaymentMethod.ACH,
+    notes: str = "",
+    performed_by: User | None = None,
+) -> PaymentTransaction:
+    """Record a customer invoice payment, update balance, and block overpayments."""
+    if amount <= Decimal("0.00"):
+        raise StockOperationError(
+            "Payment amount must be greater than zero.",
+            code="invalid_payment_amount",
+        )
+
+    locked = Invoice.objects.select_for_update().select_related("customer").get(pk=invoice.pk)
+    if locked.status == InvoiceStatus.VOID:
+        raise StockOperationError(
+            f"Cannot record payment against voided invoice {locked.invoice_number}.",
+            code="invoice_voided",
+            status_code=409,
+        )
+    if locked.balance_due <= Decimal("0.00"):
+        raise StockOperationError(
+            f"Invoice {locked.invoice_number} is already paid in full.",
+            code="invoice_already_paid",
+            status_code=409,
+        )
+    if amount > locked.balance_due:
+        raise StockOperationError(
+            f"Payment (${amount}) exceeds remaining invoice balance (${locked.balance_due}).",
+            code="overpayment_rejected",
+            status_code=409,
+        )
+
+    txn = PaymentTransaction.objects.create(
+        transaction_reference=transaction_reference.strip().upper(),
+        invoice=locked,
+        customer=locked.customer,
+        amount=amount.quantize(Decimal("0.01")),
+        payment_method=payment_method,
+        status=PaymentStatus.COMPLETED,
+        recorded_by=performed_by,
+        notes=notes,
+    )
+
+    locked.amount_paid = (locked.amount_paid + txn.amount).quantize(Decimal("0.01"))
+    locked.status = (
+        InvoiceStatus.PAID
+        if locked.amount_paid >= locked.total_amount
+        else InvoiceStatus.PARTIALLY_PAID
+    )
+    locked.save(update_fields=["amount_paid", "status", "updated_at"])
+    return txn

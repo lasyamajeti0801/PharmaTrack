@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
@@ -207,3 +208,71 @@ class InvoiceItem(UUIDTimeStampedModel):
 
     def __str__(self) -> str:
         return f"{self.invoice.invoice_number}: {self.medicine.sku} x {self.quantity}"
+
+
+class PaymentMethod(models.TextChoices):
+    """Supported customer invoice settlement channels."""
+
+    ACH = "ach", "ACH Bank Transfer"
+    WIRE_TRANSFER = "wire_transfer", "Wire Transfer"
+    CARD = "card", "Corporate Card"
+    CHECK = "check", "Check"
+
+
+class PaymentStatus(models.TextChoices):
+    """Ledger state of an incoming invoice payment transaction."""
+
+    PENDING = "pending", "Pending"
+    COMPLETED = "completed", "Completed"
+    FAILED = "failed", "Failed"
+    REFUNDED = "refunded", "Refunded"
+
+
+class PaymentTransaction(UUIDTimeStampedModel):
+    """Immutable payment transaction settling an institutional customer Invoice."""
+
+    transaction_reference = models.CharField(max_length=64, unique=True, db_index=True)
+    invoice = models.ForeignKey(
+        Invoice,
+        on_delete=models.PROTECT,
+        related_name="payments",
+    )
+    customer = models.ForeignKey(
+        PharmacyCustomer,
+        on_delete=models.PROTECT,
+        related_name="payment_transactions",
+    )
+    amount = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
+    payment_method = models.CharField(
+        max_length=24,
+        choices=PaymentMethod.choices,
+        default=PaymentMethod.ACH,
+    )
+    status = models.CharField(
+        max_length=24,
+        choices=PaymentStatus.choices,
+        default=PaymentStatus.COMPLETED,
+        db_index=True,
+    )
+    paid_at = models.DateField(default=date.today)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="recorded_payments",
+    )
+    notes = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        ordering = ["-paid_at", "-created_at"]
+        indexes = [
+            models.Index(fields=["customer", "status"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.transaction_reference} -> {self.invoice.invoice_number} (${self.amount})"

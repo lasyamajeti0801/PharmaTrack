@@ -9,6 +9,7 @@ from apps.core.validators import validate_clean_code, validate_no_html_tags
 
 from .models import (
     DeliveryCheckpoint,
+    Distributor,
     PharmacyCustomer,
     SalesOrder,
     SalesOrderItem,
@@ -169,12 +170,47 @@ class SalesOrderSerializer(serializers.ModelSerializer):
         return order
 
 
+class DistributorSerializer(serializers.ModelSerializer):
+    """Serializer for authorized pharmaceutical logistics distributors."""
+
+    class Meta:
+        model = Distributor
+        fields = (
+            "id",
+            "code",
+            "name",
+            "license_number",
+            "contact_person",
+            "email",
+            "phone",
+            "coverage_region",
+            "supports_cold_chain",
+            "fleet_size",
+            "is_active",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = ("id", "created_at", "updated_at")
+
+    def validate_code(self, value: str) -> str:
+        return validate_clean_code(value, "code").upper()
+
+    def validate_license_number(self, value: str) -> str:
+        return validate_clean_code(value, "license_number").upper()
+
+    def validate_name(self, value: str) -> str:
+        return validate_no_html_tags(value)
+
+
 class ShipmentSerializer(serializers.ModelSerializer):
     """Serializer for outbound shipments linked to approved/reserved SalesOrders."""
 
     order_number = serializers.CharField(source="sales_order.order_number", read_only=True)
     customer_name = serializers.CharField(source="sales_order.customer.name", read_only=True)
     warehouse_code = serializers.CharField(source="warehouse.code", read_only=True)
+    distributor_code = serializers.CharField(
+        source="distributor.code", read_only=True, default=""
+    )
 
     class Meta:
         model = Shipment
@@ -186,6 +222,8 @@ class ShipmentSerializer(serializers.ModelSerializer):
             "customer_name",
             "warehouse",
             "warehouse_code",
+            "distributor",
+            "distributor_code",
             "carrier_name",
             "tracking_number",
             "status",

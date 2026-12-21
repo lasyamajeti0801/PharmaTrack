@@ -206,6 +206,27 @@ class OrderBatchReservation(UUIDTimeStampedModel):
         )
 
 
+class Distributor(UUIDTimeStampedModel):
+    """Authorized logistics partner distributing pharmaceutical shipments."""
+
+    code = models.CharField(max_length=40, unique=True, db_index=True)
+    name = models.CharField(max_length=180, db_index=True)
+    license_number = models.CharField(max_length=80, unique=True)
+    contact_person = models.CharField(max_length=120, blank=True)
+    email = models.EmailField()
+    phone = models.CharField(max_length=40, blank=True)
+    coverage_region = models.CharField(max_length=160, blank=True)
+    supports_cold_chain = models.BooleanField(default=False)
+    fleet_size = models.PositiveIntegerField(default=1)
+    is_active = models.BooleanField(default=True, db_index=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self) -> str:
+        return f"{self.code} - {self.name}"
+
+
 class ShipmentStatus(models.TextChoices):
     """Distribution logistics states for pharmaceutical shipments."""
 
@@ -230,6 +251,13 @@ class Shipment(UUIDTimeStampedModel):
     warehouse = models.ForeignKey(
         Warehouse,
         on_delete=models.PROTECT,
+        related_name="shipments",
+    )
+    distributor = models.ForeignKey(
+        Distributor,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
         related_name="shipments",
     )
     carrier_name = models.CharField(max_length=120)

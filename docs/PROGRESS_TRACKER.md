@@ -52,7 +52,7 @@
 | 047 | Phase 5 | Implement First-Expiry-First-Out allocation | `feature/047-fefo-allocation` | #47 | Done |
 | 048 | Phase 5 | Develop medicine recall management | `feature/048-medicine-recalls` | #48 | Done |
 | 049 | Phase 5 | Implement damaged stock reporting | `feature/049-damaged-stock` | #49 | Done |
-| 050 | Phase 5 | Create batch traceability dashboard | `feature/050-batch-traceability-dashboard` | - | Pending |
+| 050 | Phase 5 | Create batch traceability dashboard | `feature/050-batch-traceability-dashboard` | #50 | Done |
 | 051 | Phase 6 | Create supplier database models | `feature/051-supplier-models` | - | Pending |
 | 052 | Phase 6 | Implement supplier registration | `feature/052-supplier-registration` | - | Pending |
 | 053 | Phase 6 | Develop supplier management dashboard | `feature/053-supplier-dashboard` | - | Pending |

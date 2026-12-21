@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
 from django.conf import settings
-from django.db.models import Sum
+from django.db.models import Min, Sum
 from ml.baseline import forecast_baseline_sku
 from ml.evaluation import evaluate_models_for_sku
-from ml.inventory_risk import calculate_reorder_metrics, predict_shortage_risk
+from ml.inventory_risk import (
+    assess_overstock_risk,
+    calculate_reorder_metrics,
+    predict_shortage_risk,
+)
 from ml.preprocessing import (
     FEATURE_COLUMNS,
     chronological_train_test_split,
@@ -20,6 +25,7 @@ from ml.preprocessing import (
 )
 from ml.xgboost_forecaster import forecast_xgboost_sku
 
+from apps.batches.models import BatchStatus, MedicineBatch
 from apps.inventory.models import InventoryItem
 from apps.procurement.models import PurchaseOrderItem, PurchaseOrderStatus
 from apps.products.models import Medicine
@@ -215,8 +221,48 @@ def get_shortage_predictions(horizon_days: int = 30) -> dict[str, Any]:
     }
 
 
+def get_overstock_risks(max_cover_days: int = 90) -> dict[str, Any]:
+    """Identify excess stock tying up working capital or facing pre-consumption expiry."""
+    recs_payload = get_reorder_recommendations(horizon_days=30)
+    today = date.today()
+    med_prices = {m.sku: float(m.unit_price) for m in Medicine.objects.filter(is_active=True)}
+    earliest_expiries = {
+        row["medicine__sku"]: (row["min_expiry"] - today).days
+        for row in MedicineBatch.objects.filter(
+            status=BatchStatus.ACTIVE,
+            quantity_remaining__gt=0,
+            expiry_date__gt=today,
+        )
+        .values("medicine__sku")
+        .annotate(min_expiry=Min("expiry_date"))
+    }
+
+    assessments: list[dict[str, Any]] = []
+    for rec in recs_payload["recommendations"]:
+        sku = rec["medicine_sku"]
+        assessments.append(
+            assess_overstock_risk(
+                medicine_sku=sku,
+                medicine_name=rec["medicine_name"],
+                current_available=rec["current_available"],
+                predicted_daily_avg=rec["predicted_daily_avg"],
+                unit_price=med_prices.get(sku, 10.0),
+                max_cover_days=max_cover_days,
+                earliest_expiry_days=earliest_expiries.get(sku),
+            )
+        )
+    assessments.sort(key=lambda item: item["excess_units"], reverse=True)
+    return {
+        "is_synthetic_dataset": recs_payload["is_synthetic_dataset"],
+        "max_cover_days": max_cover_days,
+        "at_risk_count": sum(1 for a in assessments if a["risk_level"] != "none"),
+        "overstock_risks": assessments,
+    }
+
+
 __all__ = [
     "generate_synthetic_demand_dataframe",
+    "get_overstock_risks",
     "get_reorder_recommendations",
     "get_shortage_predictions",
     "load_or_generate_demand_df",

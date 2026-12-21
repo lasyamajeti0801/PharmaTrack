@@ -12,7 +12,7 @@ from apps.accounts.models import RoleChoices
 from apps.accounts.permissions import roles_or_auditor_readonly
 from apps.core.responses import success_response
 
-from .services import run_baseline_forecast, run_preprocessing_summary
+from .services import run_baseline_forecast, run_preprocessing_summary, run_xgboost_forecast
 
 
 @extend_schema(tags=["AI & Analytics"])
@@ -41,6 +41,22 @@ class AnalyticsViewSet(viewsets.ViewSet):
             horizon = 30
         try:
             result = run_baseline_forecast(sku=sku, horizon_days=horizon)
+        except ValueError as exc:
+            return Response(
+                {"success": False, "error": {"code": "unknown_sku", "message": str(exc)}},
+                status=404,
+            )
+        return success_response(data=result)
+
+    @action(detail=False, methods=["get"], url_path="xgboost-forecast")
+    def xgboost_forecast(self, request: Request) -> Response:
+        sku = request.query_params.get("sku") or None
+        try:
+            horizon = max(7, min(int(request.query_params.get("horizon_days", "30")), 90))
+        except ValueError:
+            horizon = 30
+        try:
+            result = run_xgboost_forecast(sku=sku, horizon_days=horizon)
         except ValueError as exc:
             return Response(
                 {"success": False, "error": {"code": "unknown_sku", "message": str(exc)}},

@@ -18,11 +18,12 @@ from .models import InventoryItem, Warehouse, WarehouseLocation
 from .serializers import (
     InventoryItemSerializer,
     StockEntrySerializer,
+    StockRemovalSerializer,
     StockTransactionSerializer,
     WarehouseLocationSerializer,
     WarehouseSerializer,
 )
-from .services import StockOperationError, record_stock_entry
+from .services import StockOperationError, record_stock_entry, record_stock_removal
 
 
 @extend_schema(tags=["Warehouses"])
@@ -153,4 +154,39 @@ class StockEntryView(APIView):
             data=StockTransactionSerializer(tx).data,
             message="Stock entry recorded.",
             status_code=status.HTTP_201_CREATED,
+        )
+
+
+@extend_schema(tags=["Inventory"], request=StockRemovalSerializer)
+class StockRemovalView(APIView):
+    """Atomically deduct available stock from a warehouse inventory balance."""
+
+    permission_classes = [
+        roles_or_auditor_readonly(RoleChoices.WAREHOUSE_MANAGER, RoleChoices.PHARMACIST)
+    ]
+
+    def post(self, request: Request) -> Response:
+        serializer = StockRemovalSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            tx = record_stock_removal(
+                medicine=data["medicine"],
+                warehouse=data["warehouse"],
+                location=data.get("location"),
+                quantity=data["quantity"],
+                reference_number=data.get("reference_number", ""),
+                idempotency_key=data.get("idempotency_key") or None,
+                reason=data.get("reason", "Stock dispatch"),
+                performed_by=request.user,
+            )
+        except StockOperationError as exc:
+            return Response(
+                {"success": False, "error": {"code": exc.code, "message": exc.message}},
+                status=exc.status_code,
+            )
+        return success_response(
+            data=StockTransactionSerializer(tx).data,
+            message="Stock removal recorded.",
+            status_code=status.HTTP_200_OK,
         )

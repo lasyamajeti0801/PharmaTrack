@@ -171,3 +171,9 @@ class StockEntrySerializer(serializers.Serializer):
 
     def validate_reason(self, value: str) -> str:
         return validate_no_html_tags(value)
+
+
+class StockRemovalSerializer(StockEntrySerializer):
+    """Input serializer for transactional stock removal operations."""
+
+    reason = serializers.CharField(max_length=255, required=False, default="Stock dispatch")

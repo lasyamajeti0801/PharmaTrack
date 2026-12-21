@@ -104,3 +104,60 @@ def record_stock_entry(
         reason=reason,
         performed_by=performed_by,
     )
+
+
+@transaction.atomic
+def record_stock_removal(
+    *,
+    medicine: Medicine,
+    warehouse: Warehouse,
+    quantity: int,
+    performed_by: User | None = None,
+    location: WarehouseLocation | None = None,
+    reference_number: str = "",
+    idempotency_key: str | None = None,
+    reason: str = "Stock dispatch",
+) -> StockTransaction:
+    """Atomically deduct unreserved stock while preventing negative balances."""
+    if quantity <= 0:
+        raise StockOperationError(
+            "Stock removal quantity must be positive.", code="invalid_quantity"
+        )
+    _validate_location_for_warehouse(warehouse, location)
+    _check_idempotency(idempotency_key)
+
+    item = (
+        InventoryItem.objects.select_for_update()
+        .filter(medicine=medicine, warehouse=warehouse, location=location)
+        .first()
+    )
+    if item is None:
+        raise StockOperationError(
+            "No inventory record exists for the specified medicine and warehouse location.",
+            code="inventory_not_found",
+            status_code=404,
+        )
+
+    if item.available_quantity < quantity:
+        raise StockOperationError(
+            f"Insufficient available stock ({item.available_quantity} available, "
+            f"{quantity} requested).",
+            code="insufficient_stock",
+            status_code=409,
+        )
+
+    item.quantity_on_hand -= quantity
+    item.save(update_fields=["quantity_on_hand", "updated_at"])
+
+    return StockTransaction.objects.create(
+        inventory_item=item,
+        medicine=medicine,
+        warehouse=warehouse,
+        transaction_type=TransactionType.STOCK_OUT,
+        quantity_delta=-quantity,
+        balance_after=item.quantity_on_hand,
+        reference_number=reference_number,
+        idempotency_key=idempotency_key or None,
+        reason=reason,
+        performed_by=performed_by,
+    )

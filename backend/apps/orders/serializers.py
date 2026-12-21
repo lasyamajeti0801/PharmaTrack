@@ -7,7 +7,14 @@ from rest_framework import serializers
 
 from apps.core.validators import validate_clean_code, validate_no_html_tags
 
-from .models import PharmacyCustomer, SalesOrder, SalesOrderItem, Shipment
+from .models import (
+    DeliveryCheckpoint,
+    PharmacyCustomer,
+    SalesOrder,
+    SalesOrderItem,
+    Shipment,
+    ShipmentStatus,
+)
 
 
 class PharmacyCustomerSerializer(serializers.ModelSerializer):
@@ -206,6 +213,40 @@ class ShipmentSerializer(serializers.ModelSerializer):
         return validate_clean_code(value, "shipment_number").upper()
 
     def validate_carrier_name(self, value: str) -> str:
+        return validate_no_html_tags(value)
+
+    def validate_notes(self, value: str) -> str:
+        return validate_no_html_tags(value)
+
+
+class DeliveryCheckpointSerializer(serializers.ModelSerializer):
+    """Serializer for timestamped shipment tracking checkpoints."""
+
+    class Meta:
+        model = DeliveryCheckpoint
+        fields = (
+            "id",
+            "status",
+            "location_name",
+            "temperature_celsius",
+            "notes",
+            "recorded_by",
+            "created_at",
+        )
+        read_only_fields = ("id", "recorded_by", "created_at")
+
+
+class UpdateDeliveryStatusSerializer(serializers.Serializer):
+    """Input payload for advancing shipment delivery tracking status."""
+
+    status = serializers.ChoiceField(choices=ShipmentStatus.choices)
+    location_name = serializers.CharField(max_length=160)
+    temperature_celsius = serializers.DecimalField(
+        max_digits=5, decimal_places=2, required=False, allow_null=True
+    )
+    notes = serializers.CharField(max_length=255, required=False, default="", allow_blank=True)
+
+    def validate_location_name(self, value: str) -> str:
         return validate_no_html_tags(value)
 
     def validate_notes(self, value: str) -> str:

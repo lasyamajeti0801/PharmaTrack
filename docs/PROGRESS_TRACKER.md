@@ -74,7 +74,7 @@
 | 069 | Phase 7 | Implement proof-of-delivery management | `feature/069-proof-of-delivery` | #69 | Done |
 | 070 | Phase 7 | Create distribution analytics dashboard | `feature/070-distribution-analytics` | #70 | Done |
 | 071 | Phase 8 | Implement invoice database architecture | `feature/071-invoice-architecture` | #71 | Done |
-| 072 | Phase 8 | Develop automated invoice generation | `feature/072-invoice-generation` | - | Pending |
+| 072 | Phase 8 | Develop automated invoice generation | `feature/072-invoice-generation` | #72 | Done |
 | 073 | Phase 8 | Implement configurable tax calculations | `feature/073-tax-calculations` | - | Pending |
 | 074 | Phase 8 | Develop discount management | `feature/074-discount-management` | - | Pending |
 | 075 | Phase 8 | Implement payment transaction recording | `feature/075-payment-transactions` | - | Pending |

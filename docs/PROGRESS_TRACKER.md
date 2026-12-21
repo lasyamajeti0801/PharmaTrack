@@ -55,7 +55,7 @@
 | 050 | Phase 5 | Create batch traceability dashboard | `feature/050-batch-traceability-dashboard` | #50 | Done |
 | 051 | Phase 6 | Create supplier database models | `feature/051-supplier-models` | #51 | Done |
 | 052 | Phase 6 | Implement supplier registration | `feature/052-supplier-registration` | #52 | Done |
-| 053 | Phase 6 | Develop supplier management dashboard | `feature/053-supplier-dashboard` | - | Pending |
+| 053 | Phase 6 | Develop supplier management dashboard | `feature/053-supplier-dashboard` | #53 | Done |
 | 054 | Phase 6 | Implement purchase requisitions | `feature/054-purchase-requisitions` | - | Pending |
 | 055 | Phase 6 | Develop purchase order generation | `feature/055-purchase-orders` | - | Pending |
 | 056 | Phase 6 | Implement purchase approval workflows | `feature/056-purchase-approvals` | - | Pending |

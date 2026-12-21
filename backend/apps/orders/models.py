@@ -9,8 +9,9 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
 
+from apps.batches.models import MedicineBatch
 from apps.core.models import UUIDTimeStampedModel
-from apps.inventory.models import Warehouse
+from apps.inventory.models import InventoryItem, Warehouse
 from apps.products.models import Medicine
 
 
@@ -173,3 +174,33 @@ class SalesOrderItem(UUIDTimeStampedModel):
 
     def __str__(self) -> str:
         return f"{self.sales_order.order_number}: {self.medicine.sku} x {self.quantity_ordered}"
+
+
+class OrderBatchReservation(UUIDTimeStampedModel):
+    """Links reserved warehouse inventory and FEFO medicine lots to a SalesOrderItem."""
+
+    sales_order_item = models.ForeignKey(
+        SalesOrderItem,
+        on_delete=models.CASCADE,
+        related_name="reservations",
+    )
+    batch = models.ForeignKey(
+        MedicineBatch,
+        on_delete=models.PROTECT,
+        related_name="order_reservations",
+    )
+    inventory_item = models.ForeignKey(
+        InventoryItem,
+        on_delete=models.PROTECT,
+        related_name="order_reservations",
+    )
+    quantity_reserved = models.PositiveIntegerField()
+
+    class Meta:
+        ordering = ["created_at"]
+
+    def __str__(self) -> str:
+        return (
+            f"{self.sales_order_item.sales_order.order_number}: "
+            f"{self.batch.batch_number} x {self.quantity_reserved}"
+        )

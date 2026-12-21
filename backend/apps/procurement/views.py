@@ -20,6 +20,7 @@ from apps.notifications.models import NotificationCategory, NotificationSeverity
 from apps.notifications.services import emit_notification
 
 from .models import (
+    GoodsReceipt,
     PurchaseOrder,
     PurchaseOrderItem,
     PurchaseRequisition,
@@ -29,6 +30,7 @@ from .models import (
 )
 from .serializers import (
     GeneratePOFromRequisitionSerializer,
+    GoodsReceiptSerializer,
     PurchaseOrderSerializer,
     PurchaseRequisitionSerializer,
     SupplierMedicineSerializer,
@@ -38,6 +40,7 @@ from .services import (
     approve_purchase_order,
     cancel_purchase_order,
     dispatch_purchase_order,
+    receive_goods,
     submit_purchase_order,
 )
 
@@ -355,3 +358,43 @@ class PurchaseOrderViewSet(viewsets.ModelViewSet):
             data=self.get_serializer(po).data,
             message=f"Purchase order {po.po_number} cancelled.",
         )
+
+
+@extend_schema(tags=["Goods Receipts"])
+class GoodsReceiptViewSet(viewsets.ModelViewSet):
+    """Record inbound deliveries against Purchase Orders and generate traceable batches."""
+
+    queryset = (
+        GoodsReceipt.objects.select_related("purchase_order", "warehouse", "received_by")
+        .prefetch_related("items", "items__po_item__medicine", "items__batch")
+        .all()
+    )
+    serializer_class = GoodsReceiptSerializer
+    filterset_fields = ["purchase_order", "warehouse", "status"]
+    search_fields = ["receipt_number", "purchase_order__po_number", "warehouse__code"]
+    permission_classes = [
+        roles_or_auditor_readonly(
+            RoleChoices.WAREHOUSE_MANAGER,
+            RoleChoices.PHARMACIST,
+            RoleChoices.QC_OFFICER,
+        )
+    ]
+
+    def create(self, request: Request, *args: object, **kwargs: object) -> Response:
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            receipt = receive_goods(
+                receipt_number=data["receipt_number"],
+                purchase_order=data["purchase_order"],
+                items_data=data["items"],
+                notes=data.get("notes", ""),
+                performed_by=request.user,
+            )
+        except StockOperationError as exc:
+            return Response(
+                {"success": False, "error": {"code": exc.code, "message": exc.message}},
+                status=exc.status_code,
+            )
+        return Response(self.get_serializer(receipt).data, status=status.HTTP_201_CREATED)

@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 from django.db import transaction
 from rest_framework import serializers
 
 from apps.core.validators import validate_clean_code, validate_no_html_tags
 
 from .models import (
+    GoodsReceipt,
+    GoodsReceiptItem,
     PurchaseOrder,
     PurchaseOrderItem,
     PurchaseRequisition,
@@ -291,3 +295,97 @@ class GeneratePOFromRequisitionSerializer(serializers.Serializer):
 
     def validate_notes(self, value: str) -> str:
         return validate_no_html_tags(value)
+
+
+class GoodsReceiptItemSerializer(serializers.ModelSerializer):
+    """Input/output serializer for incoming Goods Receipt batch lines."""
+
+    medicine_sku = serializers.CharField(source="po_item.medicine.sku", read_only=True)
+    batch_id = serializers.UUIDField(source="batch.id", read_only=True, allow_null=True)
+
+    class Meta:
+        model = GoodsReceiptItem
+        fields = (
+            "id",
+            "po_item",
+            "medicine_sku",
+            "batch_id",
+            "location",
+            "quantity_received",
+            "batch_number",
+            "manufacturing_date",
+            "expiry_date",
+        )
+        read_only_fields = ("id", "batch_id")
+
+    def validate_batch_number(self, value: str) -> str:
+        return validate_clean_code(value, "batch_number").upper()
+
+    def validate_quantity_received(self, value: int) -> int:
+        if value <= 0:
+            raise serializers.ValidationError("Received quantity must be greater than zero.")
+        return value
+
+    def validate_manufacturing_date(self, value: date) -> date:
+        if value > date.today():
+            raise serializers.ValidationError("Manufacturing date cannot be in the future.")
+        return value
+
+    def validate(self, attrs: dict) -> dict:
+        mfg = attrs.get("manufacturing_date")
+        exp = attrs.get("expiry_date")
+        if mfg and exp and exp <= mfg:
+            raise serializers.ValidationError(
+                {"expiry_date": "Expiry date must be after manufacturing date."}
+            )
+        if exp and exp <= date.today():
+            raise serializers.ValidationError(
+                {"expiry_date": "Cannot receive an already-expired batch."}
+            )
+        return attrs
+
+
+class GoodsReceiptSerializer(serializers.ModelSerializer):
+    """Serializer for Goods Receipts linked to Purchase Orders."""
+
+    items = GoodsReceiptItemSerializer(many=True)
+    po_number = serializers.CharField(source="purchase_order.po_number", read_only=True)
+    warehouse_code = serializers.CharField(source="warehouse.code", read_only=True)
+
+    class Meta:
+        model = GoodsReceipt
+        fields = (
+            "id",
+            "receipt_number",
+            "purchase_order",
+            "po_number",
+            "warehouse",
+            "warehouse_code",
+            "received_by",
+            "received_date",
+            "status",
+            "notes",
+            "items",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = (
+            "id",
+            "warehouse",
+            "received_by",
+            "received_date",
+            "status",
+            "created_at",
+            "updated_at",
+        )
+
+    def validate_receipt_number(self, value: str) -> str:
+        return validate_clean_code(value, "receipt_number").upper()
+
+    def validate_notes(self, value: str) -> str:
+        return validate_no_html_tags(value)
+
+    def validate_items(self, items: list[dict]) -> list[dict]:
+        if not items:
+            raise serializers.ValidationError("At least one received item line is required.")
+        return items

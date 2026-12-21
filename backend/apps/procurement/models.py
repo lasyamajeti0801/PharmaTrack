@@ -9,8 +9,9 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
+from apps.batches.models import MedicineBatch
 from apps.core.models import UUIDTimeStampedModel
-from apps.inventory.models import Warehouse
+from apps.inventory.models import Warehouse, WarehouseLocation
 from apps.products.models import Medicine
 
 
@@ -318,3 +319,89 @@ class PurchaseOrderItem(UUIDTimeStampedModel):
 
     def __str__(self) -> str:
         return f"{self.purchase_order.po_number}: {self.medicine.sku} x {self.quantity_ordered}"
+
+
+class GoodsReceiptStatus(models.TextChoices):
+    """Inspection status of an incoming Goods Receipt."""
+
+    RECEIVED = "received", "Received"
+    QC_PASSED = "qc_passed", "QC Passed"
+    DISCREPANCY = "discrepancy", "Discrepancy Noted"
+
+
+class GoodsReceipt(UUIDTimeStampedModel):
+    """Record of physical pharmaceutical stock received against a Purchase Order."""
+
+    receipt_number = models.CharField(max_length=64, unique=True, db_index=True)
+    purchase_order = models.ForeignKey(
+        PurchaseOrder,
+        on_delete=models.PROTECT,
+        related_name="goods_receipts",
+    )
+    warehouse = models.ForeignKey(
+        Warehouse,
+        on_delete=models.PROTECT,
+        related_name="goods_receipts",
+    )
+    received_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="goods_receipts",
+    )
+    received_date = models.DateField(auto_now_add=True)
+    status = models.CharField(
+        max_length=24,
+        choices=GoodsReceiptStatus.choices,
+        default=GoodsReceiptStatus.RECEIVED,
+    )
+    notes = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.receipt_number} <- {self.purchase_order.po_number}"
+
+
+class GoodsReceiptItem(UUIDTimeStampedModel):
+    """Received lot details for a line item inside a GoodsReceipt."""
+
+    goods_receipt = models.ForeignKey(
+        GoodsReceipt,
+        on_delete=models.CASCADE,
+        related_name="items",
+    )
+    po_item = models.ForeignKey(
+        PurchaseOrderItem,
+        on_delete=models.PROTECT,
+        related_name="receipt_items",
+    )
+    batch = models.OneToOneField(
+        MedicineBatch,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="goods_receipt_item",
+    )
+    location = models.ForeignKey(
+        WarehouseLocation,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="goods_receipt_items",
+    )
+    quantity_received = models.PositiveIntegerField()
+    batch_number = models.CharField(max_length=80)
+    manufacturing_date = models.DateField()
+    expiry_date = models.DateField()
+
+    class Meta:
+        ordering = ["created_at"]
+
+    def __str__(self) -> str:
+        return (
+            f"{self.goods_receipt.receipt_number}: "
+            f"{self.batch_number} x {self.quantity_received}"
+        )

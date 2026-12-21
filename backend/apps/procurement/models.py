@@ -405,3 +405,69 @@ class GoodsReceiptItem(UUIDTimeStampedModel):
             f"{self.goods_receipt.receipt_number}: "
             f"{self.batch_number} x {self.quantity_received}"
         )
+
+
+class SupplierPaymentMethod(models.TextChoices):
+    """Supported settlement channels for supplier disbursements."""
+
+    WIRE_TRANSFER = "wire_transfer", "Wire Transfer"
+    ACH = "ach", "ACH"
+    CHECK = "check", "Check"
+    LETTER_OF_CREDIT = "letter_of_credit", "Letter of Credit"
+
+
+class SupplierPaymentStatus(models.TextChoices):
+    """Processing status of a vendor payment disbursement."""
+
+    PENDING = "pending", "Pending"
+    COMPLETED = "completed", "Completed"
+    FAILED = "failed", "Failed"
+
+
+class SupplierPayment(UUIDTimeStampedModel):
+    """Immutable financial disbursement record against a supplier Purchase Order."""
+
+    payment_reference = models.CharField(max_length=64, unique=True, db_index=True)
+    purchase_order = models.ForeignKey(
+        PurchaseOrder,
+        on_delete=models.PROTECT,
+        related_name="payments",
+    )
+    supplier = models.ForeignKey(
+        Supplier,
+        on_delete=models.PROTECT,
+        related_name="payments",
+    )
+    amount = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
+    payment_method = models.CharField(
+        max_length=24,
+        choices=SupplierPaymentMethod.choices,
+        default=SupplierPaymentMethod.WIRE_TRANSFER,
+    )
+    status = models.CharField(
+        max_length=24,
+        choices=SupplierPaymentStatus.choices,
+        default=SupplierPaymentStatus.COMPLETED,
+    )
+    paid_date = models.DateField(auto_now_add=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="supplier_payments",
+    )
+    notes = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["supplier", "status"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.payment_reference} -> {self.supplier.code} (${self.amount})"

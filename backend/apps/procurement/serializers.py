@@ -18,6 +18,7 @@ from .models import (
     PurchaseRequisitionItem,
     Supplier,
     SupplierMedicine,
+    SupplierPayment,
 )
 
 
@@ -389,3 +390,46 @@ class GoodsReceiptSerializer(serializers.ModelSerializer):
         if not items:
             raise serializers.ValidationError("At least one received item line is required.")
         return items
+
+
+class SupplierPaymentSerializer(serializers.ModelSerializer):
+    """Serializer for recording and reviewing supplier disbursements."""
+
+    po_number = serializers.CharField(source="purchase_order.po_number", read_only=True)
+    supplier_code = serializers.CharField(source="supplier.code", read_only=True)
+    supplier_name = serializers.CharField(source="supplier.name", read_only=True)
+
+    class Meta:
+        model = SupplierPayment
+        fields = (
+            "id",
+            "payment_reference",
+            "purchase_order",
+            "po_number",
+            "supplier",
+            "supplier_code",
+            "supplier_name",
+            "amount",
+            "payment_method",
+            "status",
+            "paid_date",
+            "recorded_by",
+            "notes",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = (
+            "id",
+            "supplier",
+            "status",
+            "paid_date",
+            "recorded_by",
+            "created_at",
+            "updated_at",
+        )
+
+    def validate_payment_reference(self, value: str) -> str:
+        return validate_clean_code(value, "payment_reference").upper()
+
+    def validate_notes(self, value: str) -> str:
+        return validate_no_html_tags(value)

@@ -11,6 +11,7 @@ from .models import (
     PurchaseRequisitionItem,
     Supplier,
     SupplierMedicine,
+    SupplierPayment,
 )
 
 
@@ -73,3 +74,18 @@ class GoodsReceiptAdmin(admin.ModelAdmin):
     list_filter = ("status", "warehouse")
     search_fields = ("receipt_number", "purchase_order__po_number")
     inlines = [GoodsReceiptItemInline]
+
+
+@admin.register(SupplierPayment)
+class SupplierPaymentAdmin(admin.ModelAdmin):
+    list_display = (
+        "payment_reference",
+        "purchase_order",
+        "supplier",
+        "amount",
+        "payment_method",
+        "status",
+        "paid_date",
+    )
+    list_filter = ("status", "payment_method", "supplier")
+    search_fields = ("payment_reference", "purchase_order__po_number", "supplier__code")

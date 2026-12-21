@@ -27,6 +27,7 @@ from .models import (
     RequisitionStatus,
     Supplier,
     SupplierMedicine,
+    SupplierPayment,
 )
 from .serializers import (
     GeneratePOFromRequisitionSerializer,
@@ -34,6 +35,7 @@ from .serializers import (
     PurchaseOrderSerializer,
     PurchaseRequisitionSerializer,
     SupplierMedicineSerializer,
+    SupplierPaymentSerializer,
     SupplierSerializer,
 )
 from .services import (
@@ -41,6 +43,7 @@ from .services import (
     cancel_purchase_order,
     dispatch_purchase_order,
     receive_goods,
+    record_supplier_payment,
     submit_purchase_order,
 )
 
@@ -398,3 +401,41 @@ class GoodsReceiptViewSet(viewsets.ModelViewSet):
                 status=exc.status_code,
             )
         return Response(self.get_serializer(receipt).data, status=status.HTTP_201_CREATED)
+
+
+@extend_schema(tags=["Supplier Payments"])
+class SupplierPaymentViewSet(viewsets.ModelViewSet):
+    """Record and inspect supplier disbursements against Purchase Orders."""
+
+    queryset = SupplierPayment.objects.select_related(
+        "purchase_order", "supplier", "recorded_by"
+    ).all()
+    serializer_class = SupplierPaymentSerializer
+    filterset_fields = ["supplier", "purchase_order", "payment_method", "status"]
+    search_fields = ["payment_reference", "purchase_order__po_number", "supplier__code"]
+    permission_classes = [
+        roles_or_auditor_readonly(
+            RoleChoices.FINANCE_MANAGER,
+            RoleChoices.PHARMACIST,
+        )
+    ]
+
+    def create(self, request: Request, *args: object, **kwargs: object) -> Response:
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            payment = record_supplier_payment(
+                payment_reference=data["payment_reference"],
+                purchase_order=data["purchase_order"],
+                amount=data["amount"],
+                payment_method=data.get("payment_method", "wire_transfer"),
+                notes=data.get("notes", ""),
+                performed_by=request.user,
+            )
+        except StockOperationError as exc:
+            return Response(
+                {"success": False, "error": {"code": exc.code, "message": exc.message}},
+                status=exc.status_code,
+            )
+        return Response(self.get_serializer(payment).data, status=status.HTTP_201_CREATED)

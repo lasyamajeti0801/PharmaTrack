@@ -8,6 +8,7 @@ from .views import (
     PurchaseOrderViewSet,
     PurchaseRequisitionViewSet,
     SupplierMedicineViewSet,
+    SupplierPaymentViewSet,
     SupplierViewSet,
 )
 
@@ -21,6 +22,7 @@ router.register(
 )
 router.register("purchase-orders", PurchaseOrderViewSet, basename="purchase-order")
 router.register("goods-receipts", GoodsReceiptViewSet, basename="goods-receipt")
+router.register("supplier-payments", SupplierPaymentViewSet, basename="supplier-payment")
 
 urlpatterns = [
     path("", include(router.urls)),

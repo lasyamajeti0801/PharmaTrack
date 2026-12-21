@@ -14,17 +14,19 @@ from apps.accounts.permissions import roles_or_auditor_readonly
 from apps.core.responses import success_response
 from apps.inventory.services import StockOperationError
 
-from .models import DiscountRule, Invoice, TaxRule
+from .models import DiscountRule, Invoice, PaymentTransaction, TaxRule
 from .serializers import (
     DiscountRuleSerializer,
     GenerateInvoiceFromOrderSerializer,
     InvoiceSerializer,
+    PaymentTransactionSerializer,
     TaxRuleSerializer,
 )
 from .services import (
     apply_discount_to_invoice,
     apply_tax_to_invoice,
     generate_invoice_from_order,
+    record_invoice_payment,
     void_invoice,
 )
 
@@ -147,6 +149,33 @@ class InvoiceViewSet(viewsets.ModelViewSet):
             message=f"Discount {discount_rule.code} applied to {invoice.invoice_number}.",
         )
 
+    @action(detail=True, methods=["post"], url_path="record-payment")
+    def record_payment(self, request: Request, pk: str | None = None) -> Response:
+        invoice = self.get_object()
+        payload = {**request.data, "invoice": str(invoice.id)}
+        serializer = PaymentTransactionSerializer(data=payload)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            txn = record_invoice_payment(
+                transaction_reference=data["transaction_reference"],
+                invoice=invoice,
+                amount=data["amount"],
+                payment_method=data.get("payment_method", "ach"),
+                notes=data.get("notes", ""),
+                performed_by=request.user,
+            )
+        except StockOperationError as exc:
+            return Response(
+                {"success": False, "error": {"code": exc.code, "message": exc.message}},
+                status=exc.status_code,
+            )
+        return success_response(
+            data=PaymentTransactionSerializer(txn).data,
+            message=f"Payment {txn.transaction_reference} recorded.",
+            status_code=status.HTTP_201_CREATED,
+        )
+
 
 @extend_schema(tags=["Tax Rules"])
 class TaxRuleViewSet(viewsets.ModelViewSet):
@@ -168,3 +197,36 @@ class DiscountRuleViewSet(viewsets.ModelViewSet):
     filterset_fields = ["discount_type", "is_active"]
     search_fields = ["code", "name"]
     permission_classes = [roles_or_auditor_readonly(RoleChoices.FINANCE_MANAGER)]
+
+
+@extend_schema(tags=["Payments"])
+class PaymentTransactionViewSet(viewsets.ModelViewSet):
+    """Record and reconcile incoming customer invoice payments."""
+
+    queryset = PaymentTransaction.objects.select_related(
+        "invoice", "customer", "recorded_by"
+    ).all()
+    serializer_class = PaymentTransactionSerializer
+    filterset_fields = ["invoice", "customer", "payment_method", "status"]
+    search_fields = ["transaction_reference", "invoice__invoice_number", "customer__code"]
+    permission_classes = [roles_or_auditor_readonly(RoleChoices.FINANCE_MANAGER)]
+
+    def create(self, request: Request, *args: object, **kwargs: object) -> Response:
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            txn = record_invoice_payment(
+                transaction_reference=data["transaction_reference"],
+                invoice=data["invoice"],
+                amount=data["amount"],
+                payment_method=data.get("payment_method", "ach"),
+                notes=data.get("notes", ""),
+                performed_by=request.user,
+            )
+        except StockOperationError as exc:
+            return Response(
+                {"success": False, "error": {"code": exc.code, "message": exc.message}},
+                status=exc.status_code,
+            )
+        return Response(self.get_serializer(txn).data, status=status.HTTP_201_CREATED)

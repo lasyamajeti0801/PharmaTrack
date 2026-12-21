@@ -8,7 +8,7 @@ from rest_framework import serializers
 from apps.core.validators import validate_clean_code, validate_no_html_tags
 from apps.orders.models import SalesOrder
 
-from .models import DiscountRule, Invoice, InvoiceItem, TaxRule
+from .models import DiscountRule, Invoice, InvoiceItem, PaymentTransaction, TaxRule
 
 
 class TaxRuleSerializer(serializers.ModelSerializer):
@@ -183,6 +183,49 @@ class GenerateInvoiceFromOrderSerializer(serializers.Serializer):
 
     def validate_invoice_number(self, value: str) -> str:
         return validate_clean_code(value, "invoice_number").upper() if value else ""
+
+    def validate_notes(self, value: str) -> str:
+        return validate_no_html_tags(value)
+
+
+class PaymentTransactionSerializer(serializers.ModelSerializer):
+    """Serializer for customer payment transactions linked to Invoices."""
+
+    invoice_number = serializers.CharField(source="invoice.invoice_number", read_only=True)
+    customer_code = serializers.CharField(source="customer.code", read_only=True)
+    customer_name = serializers.CharField(source="customer.name", read_only=True)
+
+    class Meta:
+        model = PaymentTransaction
+        fields = (
+            "id",
+            "transaction_reference",
+            "invoice",
+            "invoice_number",
+            "customer",
+            "customer_code",
+            "customer_name",
+            "amount",
+            "payment_method",
+            "status",
+            "paid_at",
+            "recorded_by",
+            "notes",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = (
+            "id",
+            "customer",
+            "status",
+            "paid_at",
+            "recorded_by",
+            "created_at",
+            "updated_at",
+        )
+
+    def validate_transaction_reference(self, value: str) -> str:
+        return validate_clean_code(value, "transaction_reference").upper()
 
     def validate_notes(self, value: str) -> str:
         return validate_no_html_tags(value)

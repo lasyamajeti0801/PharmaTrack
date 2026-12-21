@@ -6,6 +6,7 @@ from datetime import date
 from typing import Any
 
 from django.db import transaction
+from django.utils import timezone
 
 from apps.accounts.models import RoleChoices, User
 from apps.inventory.models import InventoryItem, Warehouse, WarehouseLocation
@@ -14,7 +15,14 @@ from apps.notifications.models import NotificationCategory, NotificationSeverity
 from apps.notifications.services import emit_notification
 from apps.products.models import Medicine
 
-from .models import BatchStatus, ExpiryAlertConfig, MedicineBatch
+from .models import (
+    BatchStatus,
+    ExpiryAlertConfig,
+    MedicineBatch,
+    MedicineRecall,
+    RecallSeverity,
+    RecallStatus,
+)
 
 
 @transaction.atomic
@@ -281,3 +289,107 @@ def allocate_fefo(
         "committed": commit,
         "allocations": allocations,
     }
+
+
+@transaction.atomic
+def issue_recall(
+    *,
+    recall_number: str,
+    medicine: Medicine,
+    reason: str,
+    severity: str = RecallSeverity.CLASS_I,
+    regulatory_authority: str = "",
+    batches: list[MedicineBatch] | None = None,
+    performed_by: User | None = None,
+) -> MedicineRecall:
+    """Create a medicine recall, immediately withdraw/reclassify affected batches, and alert."""
+    normalized_number = recall_number.strip().upper()
+    if batches:
+        for batch in batches:
+            if batch.medicine_id != medicine.id:
+                raise StockOperationError(
+                    f"Batch {batch.batch_number} does not belong to {medicine.sku}.",
+                    code="batch_medicine_mismatch",
+                    status_code=400,
+                )
+        target_batches = list(
+            MedicineBatch.objects.select_for_update()
+            .select_related("warehouse", "location")
+            .filter(id__in=[b.id for b in batches])
+        )
+    else:
+        target_batches = list(
+            MedicineBatch.objects.select_for_update()
+            .select_related("warehouse", "location")
+            .filter(
+                medicine=medicine,
+                status__in=[BatchStatus.ACTIVE, BatchStatus.QUARANTINED, BatchStatus.EXPIRED],
+            )
+        )
+
+    recall = MedicineRecall.objects.create(
+        recall_number=normalized_number,
+        medicine=medicine,
+        severity=severity,
+        status=RecallStatus.IN_PROGRESS if target_batches else RecallStatus.INITIATED,
+        reason=reason,
+        regulatory_authority=regulatory_authority,
+        initiated_by=performed_by,
+    )
+    if target_batches:
+        recall.batches.set(target_batches)
+
+    for batch in target_batches:
+        if batch.status == BatchStatus.ACTIVE and batch.quantity_remaining > 0:
+            item = (
+                InventoryItem.objects.select_for_update()
+                .filter(
+                    medicine=medicine,
+                    warehouse=batch.warehouse,
+                    location=batch.location,
+                )
+                .first()
+            )
+            deductible = min(batch.quantity_remaining, item.available_quantity) if item else 0
+            if deductible > 0:
+                record_stock_removal(
+                    medicine=medicine,
+                    warehouse=batch.warehouse,
+                    location=batch.location,
+                    quantity=deductible,
+                    reference_number=normalized_number,
+                    idempotency_key=f"recall:{recall.id}:batch:{batch.id}",
+                    reason=f"Recall {normalized_number}: {reason}"[:255],
+                    performed_by=performed_by,
+                )
+        batch.status = BatchStatus.RECALLED
+        batch.quarantine_reason = f"RECALL {normalized_number}: {reason}"[:255]
+        batch.save(update_fields=["status", "quarantine_reason", "updated_at"])
+
+    batch_codes = ", ".join(b.batch_number for b in target_batches) or "all open lots"
+    for role in (RoleChoices.QC_OFFICER, RoleChoices.PHARMACIST, RoleChoices.WAREHOUSE_MANAGER):
+        emit_notification(
+            title=f"URGENT RECALL {normalized_number}: {medicine.brand_name}",
+            message=(
+                f"{severity.upper()} recall issued for {medicine.brand_name} ({medicine.sku}) "
+                f"covering {batch_codes}. Reason: {reason}"
+            ),
+            category=NotificationCategory.RECALL,
+            severity=NotificationSeverity.CRITICAL,
+            target_role=role,
+            reference_key=f"recall:{recall.id}:{role}",
+            metadata={
+                "recall_id": str(recall.id),
+                "recall_number": normalized_number,
+                "batch_count": len(target_batches),
+            },
+        )
+    return recall
+
+
+def complete_recall(recall: MedicineRecall) -> MedicineRecall:
+    """Mark a medicine recall workflow as completed."""
+    recall.status = RecallStatus.COMPLETED
+    recall.completed_at = timezone.now()
+    recall.save(update_fields=["status", "completed_at", "updated_at"])
+    return recall

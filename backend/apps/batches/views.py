@@ -17,15 +17,18 @@ from apps.core.responses import success_response
 from apps.inventory.services import StockOperationError
 
 from .filters import MedicineBatchFilter
-from .models import BatchStatus, ExpiryAlertConfig, MedicineBatch
+from .models import BatchStatus, ExpiryAlertConfig, MedicineBatch, MedicineRecall
 from .serializers import (
     ExpiryAlertConfigSerializer,
     FEFOAllocationSerializer,
     MedicineBatchSerializer,
+    MedicineRecallSerializer,
     QuarantineBatchSerializer,
 )
 from .services import (
     allocate_fefo,
+    complete_recall,
+    issue_recall,
     quarantine_batch,
     quarantine_expired_batches,
     register_batch,
@@ -212,3 +215,53 @@ class ExpiryAlertConfigViewSet(viewsets.ModelViewSet):
             RoleChoices.QC_OFFICER,
         )
     ]
+
+
+@extend_schema(tags=["Recalls"])
+class MedicineRecallViewSet(viewsets.ModelViewSet):
+    """Issue, track, and complete medicine recall workflows."""
+
+    queryset = (
+        MedicineRecall.objects.select_related("medicine", "initiated_by")
+        .prefetch_related("batches")
+        .all()
+    )
+    serializer_class = MedicineRecallSerializer
+    search_fields = ["recall_number", "medicine__sku", "medicine__brand_name", "reason"]
+    filterset_fields = ["severity", "status", "medicine"]
+    permission_classes = [
+        roles_or_auditor_readonly(
+            RoleChoices.QC_OFFICER,
+            RoleChoices.PHARMACIST,
+            RoleChoices.WAREHOUSE_MANAGER,
+        )
+    ]
+
+    def create(self, request: Request, *args: object, **kwargs: object) -> Response:
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            recall = issue_recall(
+                recall_number=data["recall_number"],
+                medicine=data["medicine"],
+                reason=data["reason"],
+                severity=data.get("severity", "class_i"),
+                regulatory_authority=data.get("regulatory_authority", ""),
+                batches=data.get("batches"),
+                performed_by=request.user,
+            )
+        except StockOperationError as exc:
+            return Response(
+                {"success": False, "error": {"code": exc.code, "message": exc.message}},
+                status=exc.status_code,
+            )
+        return Response(self.get_serializer(recall).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["post"])
+    def complete(self, request: Request, pk: str | None = None) -> Response:
+        recall = complete_recall(self.get_object())
+        return success_response(
+            data=self.get_serializer(recall).data,
+            message=f"Recall {recall.recall_number} marked completed.",
+        )

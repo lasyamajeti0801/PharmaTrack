@@ -2,7 +2,7 @@
 
 from django.contrib import admin
 
-from .models import ExpiryAlertConfig, MedicineBatch
+from .models import ExpiryAlertConfig, MedicineBatch, MedicineRecall
 
 
 @admin.register(ExpiryAlertConfig)
@@ -24,3 +24,10 @@ class MedicineBatchAdmin(admin.ModelAdmin):
     )
     list_filter = ("status", "warehouse", "expiry_date")
     search_fields = ("batch_number", "medicine__sku", "medicine__brand_name")
+
+
+@admin.register(MedicineRecall)
+class MedicineRecallAdmin(admin.ModelAdmin):
+    list_display = ("recall_number", "medicine", "severity", "status", "initiated_at")
+    list_filter = ("severity", "status")
+    search_fields = ("recall_number", "medicine__sku", "medicine__brand_name")

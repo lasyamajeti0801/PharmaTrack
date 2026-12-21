@@ -10,7 +10,7 @@ from apps.core.validators import validate_clean_code, validate_no_html_tags
 from apps.inventory.models import Warehouse
 from apps.products.models import Medicine
 
-from .models import ExpiryAlertConfig, MedicineBatch
+from .models import ExpiryAlertConfig, MedicineBatch, MedicineRecall
 
 
 class ExpiryAlertConfigSerializer(serializers.ModelSerializer):
@@ -167,4 +167,54 @@ class FEFOAllocationSerializer(serializers.Serializer):
     commit = serializers.BooleanField(required=False, default=True)
 
     def validate_reason(self, value: str) -> str:
+        return validate_no_html_tags(value)
+
+
+class MedicineRecallSerializer(serializers.ModelSerializer):
+    """Serializer for creating and inspecting medicine batch recalls."""
+
+    medicine_sku = serializers.CharField(source="medicine.sku", read_only=True)
+    medicine_name = serializers.CharField(source="medicine.brand_name", read_only=True)
+    affected_batch_numbers = serializers.SerializerMethodField()
+
+    class Meta:
+        model = MedicineRecall
+        fields = (
+            "id",
+            "recall_number",
+            "medicine",
+            "medicine_sku",
+            "medicine_name",
+            "batches",
+            "affected_batch_numbers",
+            "severity",
+            "status",
+            "reason",
+            "regulatory_authority",
+            "initiated_by",
+            "initiated_at",
+            "completed_at",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = (
+            "id",
+            "status",
+            "initiated_by",
+            "initiated_at",
+            "completed_at",
+            "created_at",
+            "updated_at",
+        )
+
+    def get_affected_batch_numbers(self, obj: MedicineRecall) -> list[str]:
+        return list(obj.batches.values_list("batch_number", flat=True))
+
+    def validate_recall_number(self, value: str) -> str:
+        return validate_clean_code(value, "recall_number").upper()
+
+    def validate_reason(self, value: str) -> str:
+        return validate_no_html_tags(value)
+
+    def validate_regulatory_authority(self, value: str) -> str:
         return validate_no_html_tags(value)

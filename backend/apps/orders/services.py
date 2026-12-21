@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from datetime import date
 from decimal import Decimal
 
@@ -20,6 +21,7 @@ from .models import (
     Distributor,
     OrderBatchReservation,
     OrderReturn,
+    ProofOfDelivery,
     ReturnCondition,
     ReturnStatus,
     SalesOrder,
@@ -612,3 +614,66 @@ def process_order_return(
         reason=reason,
         inspected_by=performed_by,
     )
+
+
+@transaction.atomic
+def record_proof_of_delivery(
+    *,
+    shipment: Shipment,
+    recipient_name: str,
+    recipient_title: str = "",
+    package_intact: bool = True,
+    temperature_verified: bool = True,
+    notes: str = "",
+    performed_by: User | None = None,
+) -> ProofOfDelivery:
+    """Capture recipient POD sign-off, mark shipment delivered, and record digest."""
+    locked = (
+        Shipment.objects.select_for_update()
+        .select_related("sales_order", "sales_order__customer")
+        .get(pk=shipment.pk)
+    )
+    if locked.status == ShipmentStatus.CANCELLED:
+        raise StockOperationError(
+            "Cannot capture Proof of Delivery for a cancelled shipment.",
+            code="shipment_cancelled",
+            status_code=409,
+        )
+    if hasattr(locked, "proof_of_delivery"):
+        raise StockOperationError(
+            f"Proof of Delivery already recorded for {locked.shipment_number}.",
+            code="pod_already_recorded",
+            status_code=409,
+        )
+
+    now = timezone.now()
+    digest_source = f"{locked.shipment_number}|{recipient_name.strip()}|{now.isoformat()}"
+    signature_hash = hashlib.sha256(digest_source.encode("utf-8")).hexdigest()
+
+    pod = ProofOfDelivery.objects.create(
+        shipment=locked,
+        recipient_name=recipient_name.strip(),
+        recipient_title=recipient_title.strip(),
+        signature_hash=signature_hash,
+        package_intact=package_intact,
+        temperature_verified=temperature_verified,
+        delivered_at=now,
+        recorded_by=performed_by,
+        notes=notes,
+    )
+
+    locked.status = ShipmentStatus.DELIVERED
+    locked.delivered_at = now
+    locked.save(update_fields=["status", "delivered_at", "updated_at"])
+
+    locked.sales_order.status = SalesOrderStatus.DELIVERED
+    locked.sales_order.save(update_fields=["status", "updated_at"])
+
+    DeliveryCheckpoint.objects.create(
+        shipment=locked,
+        status=ShipmentStatus.DELIVERED,
+        location_name=locked.sales_order.customer.name,
+        notes=f"Signed by {recipient_name} (POD digest {signature_hash[:12]})",
+        recorded_by=performed_by,
+    )
+    return pod

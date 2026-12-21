@@ -75,6 +75,17 @@ class MedicineBatch(UUIDTimeStampedModel):
         ]
 
     @property
+    def shelf_life_days(self) -> int:
+        """Total shelf life in days between manufacturing and expiry."""
+        return max(1, (self.expiry_date - self.manufacturing_date).days)
+
+    @property
+    def remaining_shelf_life_pct(self) -> float:
+        """Remaining shelf life percentage relative to total shelf life."""
+        remaining = max(0, (self.expiry_date - date.today()).days)
+        return round(min(100.0, (remaining / self.shelf_life_days) * 100.0), 2)
+
+    @property
     def is_expired(self) -> bool:
         """Return True if the batch expiry date is today or earlier."""
         return self.expiry_date <= date.today()
@@ -89,6 +100,10 @@ class MedicineBatch(UUIDTimeStampedModel):
         )
 
     def clean(self) -> None:
+        if self.manufacturing_date > date.today():
+            raise ValidationError(
+                {"manufacturing_date": "Manufacturing date cannot be in the future."}
+            )
         if self.expiry_date <= self.manufacturing_date:
             raise ValidationError({"expiry_date": "Expiry date must be after manufacturing date."})
         if self.quantity_remaining > self.initial_quantity:

@@ -19,6 +19,8 @@ class MedicineBatchSerializer(serializers.ModelSerializer):
     warehouse_code = serializers.CharField(source="warehouse.code", read_only=True)
     location_code = serializers.CharField(source="location.code", read_only=True, default="")
     days_until_expiry = serializers.SerializerMethodField()
+    shelf_life_days = serializers.IntegerField(read_only=True)
+    remaining_shelf_life_pct = serializers.FloatField(read_only=True)
 
     class Meta:
         model = MedicineBatch
@@ -35,6 +37,8 @@ class MedicineBatchSerializer(serializers.ModelSerializer):
             "manufacturing_date",
             "expiry_date",
             "days_until_expiry",
+            "shelf_life_days",
+            "remaining_shelf_life_pct",
             "initial_quantity",
             "quantity_remaining",
             "status",
@@ -64,6 +68,11 @@ class MedicineBatchSerializer(serializers.ModelSerializer):
     def validate_initial_quantity(self, value: int) -> int:
         if value <= 0:
             raise serializers.ValidationError("Initial batch quantity must be at least 1.")
+        return value
+
+    def validate_manufacturing_date(self, value: date) -> date:
+        if value > date.today():
+            raise serializers.ValidationError("Manufacturing date cannot be in the future.")
         return value
 
     def validate(self, attrs: dict) -> dict:

@@ -3,6 +3,7 @@ import { Route, Routes } from 'react-router-dom';
 import { AdminUsersPage } from '@/pages/AdminUsersPage';
 import { AuditLogsPage } from '@/pages/AuditLogsPage';
 import { BatchesPage } from '@/pages/BatchesPage';
+import { BillingPage } from '@/pages/BillingPage';
 import { DashboardPage } from '@/pages/DashboardPage';
 import { InventoryPage } from '@/pages/InventoryPage';
 import { LoginPage } from '@/pages/LoginPage';
@@ -12,6 +13,7 @@ import { OrdersPage } from '@/pages/OrdersPage';
 import { PasswordResetPage } from '@/pages/PasswordResetPage';
 import { ProcurementPage } from '@/pages/ProcurementPage';
 import { ProfilePage } from '@/pages/ProfilePage';
+import { ReportsPage } from '@/pages/ReportsPage';
 import { ShipmentsPage } from '@/pages/ShipmentsPage';
 import { SuppliersPage } from '@/pages/SuppliersPage';
 import { WarehousesPage } from '@/pages/WarehousesPage';
@@ -51,26 +53,8 @@ export function AppRoutes() {
       <Route path="/procurement" element={<ProcurementPage />} />
       <Route path="/orders" element={<OrdersPage />} />
       <Route path="/shipments" element={<ShipmentsPage />} />
-      <Route
-        path="/billing"
-        element={
-          <ModuleWorkspacePage
-            title="Billing & Invoices"
-            description="Automated invoicing, configurable taxes, discounts, and payments."
-            endpointPath="/api/v1/billing/"
-          />
-        }
-      />
-      <Route
-        path="/reports"
-        element={
-          <ModuleWorkspacePage
-            title="Financial Reports"
-            description="Revenue analytics, accounts receivable, and supplier payables."
-            endpointPath="/api/v1/reports/"
-          />
-        }
-      />
+      <Route path="/billing" element={<BillingPage />} />
+      <Route path="/reports" element={<ReportsPage />} />
       <Route path="/admin/users" element={<AdminUsersPage />} />
       <Route path="/admin/audit-logs" element={<AuditLogsPage />} />
       <Route path="*" element={<NotFoundPage />} />

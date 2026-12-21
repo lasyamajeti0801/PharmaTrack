@@ -82,7 +82,7 @@
 | 077 | Phase 8 | Implement supplier payable management | `feature/077-supplier-payables` | #77 | Done |
 | 078 | Phase 8 | Develop PDF invoice downloads | `feature/078-pdf-invoices` | #78 | Done |
 | 079 | Phase 8 | Implement revenue analytics | `feature/079-revenue-analytics` | #79 | Done |
-| 080 | Phase 8 | Develop financial reporting dashboard | `feature/080-financial-dashboard` | - | Pending |
+| 080 | Phase 8 | Develop financial reporting dashboard | `feature/080-financial-dashboard` | #80 | Done |
 | 081 | Phase 9 | Develop historical demand data preprocessing | `feature/081-demand-preprocessing` | - | Pending |
 | 082 | Phase 9 | Implement baseline demand forecasting | `feature/082-baseline-forecasting` | - | Pending |
 | 083 | Phase 9 | Develop XGBoost demand prediction | `feature/083-xgboost-forecasting` | - | Pending |

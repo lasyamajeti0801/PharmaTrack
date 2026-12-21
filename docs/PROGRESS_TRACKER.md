@@ -38,7 +38,7 @@
 | 033 | Phase 4 | Develop warehouse location management | `feature/033-warehouse-locations` | #33 | Done |
 | 034 | Phase 4 | Implement stock entry operations | `feature/034-stock-entry` | #34 | Done |
 | 035 | Phase 4 | Develop stock removal operations | `feature/035-stock-removal` | #35 | Done |
-| 036 | Phase 4 | Implement inter-warehouse stock transfers | `feature/036-warehouse-transfers` | - | Pending |
+| 036 | Phase 4 | Implement inter-warehouse stock transfers | `feature/036-warehouse-transfers` | #36 | Done |
 | 037 | Phase 4 | Develop real-time inventory dashboard | `feature/037-realtime-inventory-dashboard` | - | Pending |
 | 038 | Phase 4 | Implement low-stock notifications | `feature/038-low-stock-notifications` | - | Pending |
 | 039 | Phase 4 | Develop inventory adjustment functionality | `feature/039-inventory-adjustments` | - | Pending |

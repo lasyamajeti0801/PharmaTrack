@@ -7,6 +7,7 @@ from .views import (
     InventoryItemViewSet,
     StockEntryView,
     StockRemovalView,
+    StockTransferView,
     WarehouseLocationViewSet,
     WarehouseViewSet,
 )
@@ -21,5 +22,6 @@ router.register("inventory", InventoryItemViewSet, basename="inventory-item")
 urlpatterns = [
     path("inventory/stock-entry/", StockEntryView.as_view(), name="stock-entry"),
     path("inventory/stock-removal/", StockRemovalView.as_view(), name="stock-removal"),
+    path("inventory/transfer/", StockTransferView.as_view(), name="stock-transfer"),
     path("", include(router.urls)),
 ]

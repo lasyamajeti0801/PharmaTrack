@@ -16,7 +16,13 @@ from apps.inventory.services import StockOperationError
 
 from .models import PharmacyCustomer, SalesOrder
 from .serializers import PharmacyCustomerSerializer, SalesOrderSerializer
-from .services import approve_sales_order, reject_sales_order, submit_sales_order
+from .services import (
+    approve_sales_order,
+    reject_sales_order,
+    release_order_reservation,
+    reserve_order_stock,
+    submit_sales_order,
+)
 
 
 @extend_schema(tags=["Pharmacy Customers"])
@@ -140,4 +146,32 @@ class SalesOrderViewSet(viewsets.ModelViewSet):
         return success_response(
             data=self.get_serializer(order).data,
             message=f"Sales order {order.order_number} rejected.",
+        )
+
+    @action(detail=True, methods=["post"])
+    def reserve(self, request: Request, pk: str | None = None) -> Response:
+        try:
+            order = reserve_order_stock(self.get_object(), performed_by=request.user)
+        except StockOperationError as exc:
+            return Response(
+                {"success": False, "error": {"code": exc.code, "message": exc.message}},
+                status=exc.status_code,
+            )
+        return success_response(
+            data=self.get_serializer(order).data,
+            message=f"Stock reserved for sales order {order.order_number}.",
+        )
+
+    @action(detail=True, methods=["post"])
+    def release(self, request: Request, pk: str | None = None) -> Response:
+        try:
+            order = release_order_reservation(self.get_object(), performed_by=request.user)
+        except StockOperationError as exc:
+            return Response(
+                {"success": False, "error": {"code": exc.code, "message": exc.message}},
+                status=exc.status_code,
+            )
+        return success_response(
+            data=self.get_serializer(order).data,
+            message=f"Reservation released for sales order {order.order_number}.",
         )

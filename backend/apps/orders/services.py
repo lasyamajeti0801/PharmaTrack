@@ -9,11 +9,12 @@ from django.db import transaction
 
 from apps.accounts.models import RoleChoices, User
 from apps.batches.models import BatchStatus, MedicineBatch
+from apps.inventory.models import InventoryItem, StockTransaction, TransactionType
 from apps.inventory.services import StockOperationError
 from apps.notifications.models import NotificationCategory, NotificationSeverity
 from apps.notifications.services import emit_notification
 
-from .models import SalesOrder, SalesOrderStatus
+from .models import OrderBatchReservation, SalesOrder, SalesOrderStatus
 
 
 @transaction.atomic
@@ -142,4 +143,145 @@ def reject_sales_order(order: SalesOrder, *, reason: str = "") -> SalesOrder:
     if reason:
         locked.notes = f"{locked.notes}\nRejected: {reason}".strip()
     locked.save(update_fields=["status", "notes", "updated_at"])
+    return locked
+
+
+@transaction.atomic
+def reserve_order_stock(order: SalesOrder, *, performed_by: User | None = None) -> SalesOrder:
+    """Reserve non-expired warehouse stock in FEFO order against an approved SalesOrder."""
+    locked = (
+        SalesOrder.objects.select_for_update()
+        .select_related("warehouse", "customer")
+        .prefetch_related("items", "items__medicine")
+        .get(pk=order.pk)
+    )
+    if locked.status != SalesOrderStatus.APPROVED:
+        raise StockOperationError(
+            "Only approved sales orders can reserve inventory.",
+            code="invalid_order_state",
+            status_code=409,
+        )
+
+    today = date.today()
+    for line in locked.items.all():
+        batches = list(
+            MedicineBatch.objects.select_for_update()
+            .select_related("location")
+            .filter(
+                medicine=line.medicine,
+                warehouse=locked.warehouse,
+                status=BatchStatus.ACTIVE,
+                expiry_date__gt=today,
+                quantity_remaining__gt=0,
+            )
+            .order_by("expiry_date", "created_at")
+        )
+        needed = line.quantity_ordered
+        for batch in batches:
+            if needed == 0:
+                break
+            open_batch_reserved = sum(
+                OrderBatchReservation.objects.filter(batch=batch).values_list(
+                    "quantity_reserved", flat=True
+                )
+            )
+            batch_free = max(0, batch.quantity_remaining - open_batch_reserved)
+            if batch_free == 0:
+                continue
+
+            item = (
+                InventoryItem.objects.select_for_update()
+                .filter(
+                    medicine=line.medicine,
+                    warehouse=locked.warehouse,
+                    location=batch.location,
+                )
+                .first()
+            )
+            if item is None or item.available_quantity == 0:
+                continue
+
+            take = min(needed, batch_free, item.available_quantity)
+            if take <= 0:
+                continue
+
+            item.reserved_quantity += take
+            item.save(update_fields=["reserved_quantity", "updated_at"])
+
+            StockTransaction.objects.create(
+                inventory_item=item,
+                medicine=line.medicine,
+                warehouse=locked.warehouse,
+                transaction_type=TransactionType.RESERVATION,
+                quantity_delta=0,
+                balance_after=item.quantity_on_hand,
+                reference_number=locked.order_number,
+                reason=(
+                    f"Reserved {take} units (Batch {batch.batch_number}) "
+                    f"for {locked.order_number}"
+                )[:255],
+                performed_by=performed_by,
+            )
+            OrderBatchReservation.objects.create(
+                sales_order_item=line,
+                batch=batch,
+                inventory_item=item,
+                quantity_reserved=take,
+            )
+            needed -= take
+
+        if needed > 0:
+            raise StockOperationError(
+                f"Insufficient available FEFO stock to reserve {line.medicine.sku}.",
+                code="insufficient_available_stock",
+                status_code=409,
+            )
+        line.quantity_reserved = line.quantity_ordered
+        line.save(update_fields=["quantity_reserved", "updated_at"])
+
+    locked.status = SalesOrderStatus.RESERVED
+    locked.save(update_fields=["status", "updated_at"])
+    return locked
+
+
+@transaction.atomic
+def release_order_reservation(
+    order: SalesOrder, *, performed_by: User | None = None
+) -> SalesOrder:
+    """Release reserved stock back to available inventory for an unshipped order."""
+    locked = (
+        SalesOrder.objects.select_for_update()
+        .select_related("warehouse")
+        .prefetch_related("items", "items__reservations")
+        .get(pk=order.pk)
+    )
+    if locked.status != SalesOrderStatus.RESERVED:
+        raise StockOperationError(
+            "Only reserved orders can release stock reservations.",
+            code="invalid_order_state",
+            status_code=409,
+        )
+
+    for line in locked.items.all():
+        for res in list(line.reservations.select_related("inventory_item", "batch").all()):
+            item = InventoryItem.objects.select_for_update().get(pk=res.inventory_item_id)
+            item.reserved_quantity = max(0, item.reserved_quantity - res.quantity_reserved)
+            item.save(update_fields=["reserved_quantity", "updated_at"])
+            StockTransaction.objects.create(
+                inventory_item=item,
+                medicine=line.medicine,
+                warehouse=locked.warehouse,
+                transaction_type=TransactionType.RELEASE,
+                quantity_delta=0,
+                balance_after=item.quantity_on_hand,
+                reference_number=locked.order_number,
+                reason=f"Released reservation from {locked.order_number}",
+                performed_by=performed_by,
+            )
+            res.delete()
+        line.quantity_reserved = 0
+        line.save(update_fields=["quantity_reserved", "updated_at"])
+
+    locked.status = SalesOrderStatus.APPROVED
+    locked.save(update_fields=["status", "updated_at"])
     return locked

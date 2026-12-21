@@ -13,6 +13,7 @@ from apps.accounts.models import RoleChoices
 from apps.accounts.permissions import roles_or_auditor_readonly
 from apps.core.responses import success_response
 from apps.inventory.services import StockOperationError
+from apps.procurement.serializers import SupplierPaymentSerializer
 
 from .models import DiscountRule, Invoice, PaymentTransaction, TaxRule
 from .serializers import (
@@ -26,9 +27,11 @@ from .services import (
     apply_discount_to_invoice,
     apply_tax_to_invoice,
     compute_accounts_receivable_aging,
+    compute_supplier_payables,
     flag_overdue_invoices,
     generate_invoice_from_order,
     record_invoice_payment,
+    settle_supplier_payable,
     void_invoice,
 )
 
@@ -243,3 +246,38 @@ class PaymentTransactionViewSet(viewsets.ModelViewSet):
                 status=exc.status_code,
             )
         return Response(self.get_serializer(txn).data, status=status.HTTP_201_CREATED)
+
+
+@extend_schema(tags=["Supplier Payables"])
+class SupplierPayableViewSet(viewsets.ViewSet):
+    """Inspect open supplier liabilities and settle Purchase Order payables."""
+
+    permission_classes = [roles_or_auditor_readonly(RoleChoices.FINANCE_MANAGER)]
+
+    def list(self, request: Request) -> Response:
+        return success_response(data=compute_supplier_payables())
+
+    @action(detail=False, methods=["post"])
+    def settle(self, request: Request) -> Response:
+        serializer = SupplierPaymentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            payment = settle_supplier_payable(
+                payment_reference=data["payment_reference"],
+                purchase_order=data["purchase_order"],
+                amount=data["amount"],
+                payment_method=data.get("payment_method", "wire_transfer"),
+                notes=data.get("notes", ""),
+                performed_by=request.user,
+            )
+        except StockOperationError as exc:
+            return Response(
+                {"success": False, "error": {"code": exc.code, "message": exc.message}},
+                status=exc.status_code,
+            )
+        return success_response(
+            data=SupplierPaymentSerializer(payment).data,
+            message=f"Payable settled with reference {payment.payment_reference}.",
+            status_code=status.HTTP_201_CREATED,
+        )

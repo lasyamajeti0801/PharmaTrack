@@ -7,6 +7,7 @@ from .views import (
     DiscountRuleViewSet,
     InvoiceViewSet,
     PaymentTransactionViewSet,
+    SupplierPayableViewSet,
     TaxRuleViewSet,
 )
 
@@ -17,6 +18,7 @@ router.register("invoices", InvoiceViewSet, basename="invoice")
 router.register("tax-rules", TaxRuleViewSet, basename="tax-rule")
 router.register("discounts", DiscountRuleViewSet, basename="discount")
 router.register("payments", PaymentTransactionViewSet, basename="payment")
+router.register("payables", SupplierPayableViewSet, basename="payable")
 
 urlpatterns = [
     path("", include(router.urls)),

@@ -34,7 +34,7 @@
 | 029 | Phase 3 | Implement barcode and QR scanning | `feature/029-barcode-qr-scanning` | #29 | Done |
 | 030 | Phase 3 | Develop medicine catalog import and export | `feature/030-catalog-import-export` | #30 | Done |
 | 031 | Phase 4 | Create inventory database architecture | `feature/031-inventory-architecture` | #31 | Done |
-| 032 | Phase 4 | Implement warehouse registration | `feature/032-warehouse-registration` | - | Pending |
+| 032 | Phase 4 | Implement warehouse registration | `feature/032-warehouse-registration` | #32 | Done |
 | 033 | Phase 4 | Develop warehouse location management | `feature/033-warehouse-locations` | - | Pending |
 | 034 | Phase 4 | Implement stock entry operations | `feature/034-stock-entry` | - | Pending |
 | 035 | Phase 4 | Develop stock removal operations | `feature/035-stock-removal` | - | Pending |

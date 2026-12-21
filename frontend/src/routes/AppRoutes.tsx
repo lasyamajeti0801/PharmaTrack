@@ -8,6 +8,7 @@ import { MedicinesPage } from '@/pages/MedicinesPage';
 import { ModuleWorkspacePage, NotFoundPage } from '@/pages/ModuleWorkspacePage';
 import { PasswordResetPage } from '@/pages/PasswordResetPage';
 import { ProfilePage } from '@/pages/ProfilePage';
+import { WarehousesPage } from '@/pages/WarehousesPage';
 
 export function AppRoutes() {
   return (
@@ -37,16 +38,7 @@ export function AppRoutes() {
           />
         }
       />
-      <Route
-        path="/warehouses"
-        element={
-          <ModuleWorkspacePage
-            title="Warehouses & Locations"
-            description="Warehouse registration, zone capacities, and storage bin locations."
-            endpointPath="/api/v1/warehouses/"
-          />
-        }
-      />
+      <Route path="/warehouses" element={<WarehousesPage />} />
       <Route
         path="/batches"
         element={

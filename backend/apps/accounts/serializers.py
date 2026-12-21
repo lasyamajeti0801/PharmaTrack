@@ -151,3 +151,48 @@ class ChangePasswordSerializer(serializers.Serializer):
             raise serializers.ValidationError({"new_password_confirm": "Passwords do not match."})
         validate_password(attrs["new_password"], user=user)
         return attrs
+
+
+class AdminUserSerializer(serializers.ModelSerializer):
+    """Full user serializer for Super Admin user administration."""
+
+    full_name = serializers.ReadOnlyField()
+    password = serializers.CharField(write_only=True, required=False, min_length=8)
+
+    class Meta:
+        model = User
+        fields = (
+            "id",
+            "email",
+            "first_name",
+            "last_name",
+            "full_name",
+            "role",
+            "phone",
+            "department",
+            "is_active",
+            "is_verified",
+            "password",
+            "created_at",
+            "last_login",
+        )
+        read_only_fields = ("id", "created_at", "last_login")
+
+    def create(self, validated_data: dict[str, Any]) -> User:
+        password = validated_data.pop("password", None)
+        if not password:
+            raise serializers.ValidationError(
+                {"password": "Password is required when creating a user."}
+            )
+        validate_password(password)
+        return User.objects.create_user(password=password, **validated_data)
+
+    def update(self, instance: User, validated_data: dict[str, Any]) -> User:
+        password = validated_data.pop("password", None)
+        for attr, value in validated_data.items():
+            setattr(instance, attr, value)
+        if password:
+            validate_password(password, user=instance)
+            instance.set_password(password)
+        instance.save()
+        return instance

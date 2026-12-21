@@ -2,6 +2,7 @@ import { Route, Routes } from 'react-router-dom';
 
 import { AdminUsersPage } from '@/pages/AdminUsersPage';
 import { AuditLogsPage } from '@/pages/AuditLogsPage';
+import { BatchesPage } from '@/pages/BatchesPage';
 import { DashboardPage } from '@/pages/DashboardPage';
 import { InventoryPage } from '@/pages/InventoryPage';
 import { LoginPage } from '@/pages/LoginPage';
@@ -31,16 +32,7 @@ export function AppRoutes() {
       <Route path="/medicines" element={<MedicinesPage />} />
       <Route path="/inventory" element={<InventoryPage />} />
       <Route path="/warehouses" element={<WarehousesPage />} />
-      <Route
-        path="/batches"
-        element={
-          <ModuleWorkspacePage
-            title="Batches & Expiry"
-            description="Batch traceability, manufacturing dates, expiry alerts, quarantine, and FEFO."
-            endpointPath="/api/v1/batches/"
-          />
-        }
-      />
+      <Route path="/batches" element={<BatchesPage />} />
       <Route
         path="/quality"
         element={

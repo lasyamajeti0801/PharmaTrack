@@ -4,10 +4,13 @@ from django.db import connections
 from django.db.utils import OperationalError
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
+
+from .responses import success_response
+from .search import execute_global_search
 
 
 class APIRootView(APIView):
@@ -60,3 +63,18 @@ class HealthCheckView(APIView):
             },
             status=http_status,
         )
+
+
+class GlobalSearchView(APIView):
+    """Role-aware search across medicines, batches, warehouses, suppliers, orders, and billing."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(summary="Global Search", tags=["System"])
+    def get(self, request: Request) -> Response:
+        query = request.query_params.get("q", "")
+        try:
+            limit = max(1, min(int(request.query_params.get("limit", "5")), 20))
+        except ValueError:
+            limit = 5
+        return success_response(data=execute_global_search(request.user, query=query, limit=limit))

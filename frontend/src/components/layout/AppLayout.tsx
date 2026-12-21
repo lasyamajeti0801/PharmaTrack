@@ -32,9 +32,7 @@ export function AppLayout({ children, sidebar, pageTitle }: AppLayoutProps) {
           )}
         </div>
       </div>
-      {!collapsed && (
-        <p className="px-2 text-xs text-slate-400">Enterprise Edition v1.0</p>
-      )}
+      {!collapsed && <p className="px-2 text-xs text-slate-400">Enterprise Edition v1.0</p>}
     </div>
   );
 

@@ -70,7 +70,8 @@ export function SidebarNav({ collapsed, role = 'super_admin', onNavigate }: Side
 
       {!collapsed && (
         <div className="border-t border-navy-light px-4 py-3 text-xs text-slate-400">
-          Role: <span className="font-medium capitalize text-slate-200">{role.replace('_', ' ')}</span>
+          Role:{' '}
+          <span className="font-medium capitalize text-slate-200">{role.replace('_', ' ')}</span>
         </div>
       )}
     </div>

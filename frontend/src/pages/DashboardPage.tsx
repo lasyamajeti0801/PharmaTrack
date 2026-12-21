@@ -80,8 +80,7 @@ export function DashboardPage() {
           <CardHeader className="pb-2">
             <CardDescription>Compliance & Governance</CardDescription>
             <CardTitle className="flex items-center gap-2 text-xl">
-              <ShieldCheck className="h-5 w-5 text-emerald-600" />
-              8 RBAC Roles
+              <ShieldCheck className="h-5 w-5 text-emerald-600" />8 RBAC Roles
             </CardTitle>
           </CardHeader>
           <CardContent>

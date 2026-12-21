@@ -21,6 +21,7 @@ from .barcodes import (
     generate_medicine_qr_png,
     parse_scanned_code,
 )
+from .catalog_io import export_medicines_csv, import_medicines_csv
 from .filters import MedicineFilter
 from .models import DosageForm, Manufacturer, Medicine, MedicineCategory
 from .serializers import (
@@ -197,6 +198,37 @@ class MedicineViewSet(viewsets.ModelViewSet):
             )
 
         return success_response(data=MedicineSerializer(medicine).data, message="Scan matched.")
+
+    @action(detail=False, methods=["get"])
+    def export_csv(self, request: Request) -> HttpResponse:
+        queryset = self.filter_queryset(self.get_queryset())
+        csv_content = export_medicines_csv(queryset)
+        response = HttpResponse(csv_content, content_type="text/csv")
+        response["Content-Disposition"] = 'attachment; filename="pharmatrack_medicines.csv"'
+        return response
+
+    @action(detail=False, methods=["post"])
+    def import_csv(self, request: Request) -> Response:
+        uploaded = request.FILES.get("file")
+        if uploaded is not None:
+            csv_text = uploaded.read().decode("utf-8")
+        else:
+            csv_text = str(request.data.get("csv_content", ""))
+
+        if not csv_text.strip():
+            return Response(
+                {
+                    "success": False,
+                    "error": {
+                        "code": "empty_csv",
+                        "message": "Provide a CSV file or 'csv_content' payload.",
+                    },
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        summary = import_medicines_csv(csv_text)
+        return success_response(data=summary, message="Catalog CSV import processed.")
 
 
 @extend_schema(tags=["Manufacturers"])

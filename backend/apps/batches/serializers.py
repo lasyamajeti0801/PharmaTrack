@@ -135,3 +135,16 @@ class MedicineBatchSerializer(serializers.ModelSerializer):
                 {"warehouse": "Cold-chain medicine requires a cold-chain enabled warehouse."}
             )
         return attrs
+
+
+class QuarantineBatchSerializer(serializers.Serializer):
+    """Input payload for batch quarantine workflow."""
+
+    reason = serializers.CharField(
+        max_length=255,
+        required=False,
+        default="Quality control hold / expired quarantine",
+    )
+
+    def validate_reason(self, value: str) -> str:
+        return validate_no_html_tags(value)

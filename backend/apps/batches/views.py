@@ -18,8 +18,17 @@ from apps.inventory.services import StockOperationError
 
 from .filters import MedicineBatchFilter
 from .models import BatchStatus, ExpiryAlertConfig, MedicineBatch
-from .serializers import ExpiryAlertConfigSerializer, MedicineBatchSerializer
-from .services import register_batch, scan_and_notify_expiring_batches
+from .serializers import (
+    ExpiryAlertConfigSerializer,
+    MedicineBatchSerializer,
+    QuarantineBatchSerializer,
+)
+from .services import (
+    quarantine_batch,
+    quarantine_expired_batches,
+    register_batch,
+    scan_and_notify_expiring_batches,
+)
 
 
 @extend_schema(tags=["Batches"])
@@ -132,6 +141,35 @@ class MedicineBatchViewSet(viewsets.ModelViewSet):
     def scan_expiry(self, request: Request) -> Response:
         result = scan_and_notify_expiring_batches()
         return success_response(data=result, message="Expiry notification scan completed.")
+
+    @action(detail=True, methods=["post"])
+    def quarantine(self, request: Request, pk: str | None = None) -> Response:
+        batch = self.get_object()
+        serializer = QuarantineBatchSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            updated = quarantine_batch(
+                batch,
+                reason=serializer.validated_data["reason"],
+                performed_by=request.user,
+            )
+        except StockOperationError as exc:
+            return Response(
+                {"success": False, "error": {"code": exc.code, "message": exc.message}},
+                status=exc.status_code,
+            )
+        return success_response(
+            data=self.get_serializer(updated).data,
+            message=f"Batch {updated.batch_number} quarantined.",
+        )
+
+    @action(detail=False, methods=["post"], url_path="quarantine-expired")
+    def quarantine_expired(self, request: Request) -> Response:
+        result = quarantine_expired_batches(performed_by=request.user)
+        return success_response(
+            data=result,
+            message="Expired batches quarantined successfully.",
+        )
 
 
 @extend_schema(tags=["Expiry Alert Rules"])

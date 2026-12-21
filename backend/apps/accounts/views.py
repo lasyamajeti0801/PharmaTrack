@@ -3,6 +3,8 @@
 from django.conf import settings
 from django.contrib.auth.tokens import default_token_generator
 from django.core.mail import send_mail
+from django.db import transaction
+from django.utils.decorators import method_decorator
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from drf_spectacular.utils import extend_schema
@@ -20,14 +22,17 @@ from rest_framework_simplejwt.views import (
     TokenVerifyView,
 )
 
+from apps.core.exceptions import pharmatrack_exception_handler
 from apps.core.responses import success_response
 
-from .models import User
-from .permissions import IsSuperAdmin
+from .audit import record_audit_event
+from .models import AuditEventChoices, AuditLog, RoleChoices, User
+from .permissions import IsSuperAdmin, require_roles
 from .rbac import ROLE_MATRIX
 from .serializers import (
     ActivateAccountSerializer,
     AdminUserSerializer,
+    AuditLogSerializer,
     ChangePasswordSerializer,
     LogoutSerializer,
     PasswordResetConfirmSerializer,
@@ -40,10 +45,36 @@ from .serializers import (
 
 
 @extend_schema(tags=["Authentication"])
+@method_decorator(transaction.non_atomic_requests, name="dispatch")
 class PharmaTrackTokenObtainPairView(TokenObtainPairView):
-    """Obtain JWT access and refresh token pair."""
+    """Obtain JWT access and refresh token pair and record login audit trail."""
 
     serializer_class = PharmaTrackTokenObtainPairSerializer
+
+    def post(self, request: Request, *args: object, **kwargs: object) -> Response:
+        email = str(request.data.get("email", "")).strip().lower()
+        try:
+            response = super().post(request, *args, **kwargs)
+        except Exception as exc:
+            record_audit_event(
+                request=request,
+                event_type=AuditEventChoices.LOGIN_FAILED,
+                actor_email=email,
+                success=False,
+            )
+            handled = pharmatrack_exception_handler(exc, {"view": self, "request": request})
+            if handled is not None:
+                return handled
+            raise
+        actor = User.objects.filter(email=email).first()
+        record_audit_event(
+            request=request,
+            event_type=AuditEventChoices.LOGIN_SUCCESS,
+            actor=actor,
+            actor_email=email,
+            success=True,
+        )
+        return response
 
 
 @extend_schema(tags=["Authentication"])
@@ -168,6 +199,12 @@ class LogoutView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        record_audit_event(
+            request=request,
+            event_type=AuditEventChoices.LOGOUT,
+            actor=request.user,
+            success=True,
+        )
         return success_response(message="Logged out successfully.")
 
 
@@ -324,7 +361,25 @@ class AdminUserViewSet(viewsets.ModelViewSet):
             )
         target.is_active = not target.is_active
         target.save(update_fields=["is_active", "updated_at"])
+        record_audit_event(
+            request=request,
+            event_type=AuditEventChoices.USER_STATUS_TOGGLED,
+            actor=request.user,
+            metadata={"target_user": target.email, "is_active": target.is_active},
+        )
         return success_response(
             data=AdminUserSerializer(target).data,
             message=f"User {'activated' if target.is_active else 'deactivated'}.",
         )
+
+
+@extend_schema(tags=["Audit"])
+class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
+    """Read-only audit log feed for Super Admins and Auditors."""
+
+    queryset = AuditLog.objects.select_related("actor").all()
+    serializer_class = AuditLogSerializer
+    permission_classes = [require_roles(RoleChoices.SUPER_ADMIN, RoleChoices.AUDITOR)]
+    filterset_fields = ["event_type", "success"]
+    search_fields = ["actor_email", "ip_address", "user_agent"]
+    ordering_fields = ["created_at", "event_type"]

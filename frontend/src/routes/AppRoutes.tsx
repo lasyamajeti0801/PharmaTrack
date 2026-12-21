@@ -1,6 +1,7 @@
 import { Route, Routes } from 'react-router-dom';
 
 import { AdminUsersPage } from '@/pages/AdminUsersPage';
+import { AuditLogsPage } from '@/pages/AuditLogsPage';
 import { DashboardPage } from '@/pages/DashboardPage';
 import { LoginPage } from '@/pages/LoginPage';
 import { ModuleWorkspacePage, NotFoundPage } from '@/pages/ModuleWorkspacePage';
@@ -135,16 +136,7 @@ export function AppRoutes() {
         }
       />
       <Route path="/admin/users" element={<AdminUsersPage />} />
-      <Route
-        path="/admin/audit-logs"
-        element={
-          <ModuleWorkspacePage
-            title="Security & Audit Logs"
-            description="Authentication events, permission checks, and supply chain audit trail."
-            endpointPath="/api/v1/audit-logs/"
-          />
-        }
-      />
+      <Route path="/admin/audit-logs" element={<AuditLogsPage />} />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );

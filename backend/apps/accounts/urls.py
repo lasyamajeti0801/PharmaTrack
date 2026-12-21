@@ -6,6 +6,7 @@ from rest_framework.routers import DefaultRouter
 from .views import (
     ActivateAccountView,
     AdminUserViewSet,
+    AuditLogViewSet,
     ChangePasswordView,
     LogoutView,
     MyPermissionsView,
@@ -22,6 +23,7 @@ app_name = "accounts"
 
 router = DefaultRouter()
 router.register("users", AdminUserViewSet, basename="admin-users")
+router.register("audit-logs", AuditLogViewSet, basename="audit-logs")
 
 urlpatterns = [
     path("", include(router.urls)),

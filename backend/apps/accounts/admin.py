@@ -3,7 +3,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 
-from .models import Permission, Role, User
+from .models import AuditLog, Permission, Role, User
 
 
 @admin.register(Permission)
@@ -51,4 +51,21 @@ class UserAdmin(BaseUserAdmin):
                 ),
             },
         ),
+    )
+
+
+@admin.register(AuditLog)
+class AuditLogAdmin(admin.ModelAdmin):
+    list_display = ("event_type", "actor_email", "success", "ip_address", "created_at")
+    list_filter = ("event_type", "success")
+    search_fields = ("actor_email", "ip_address")
+    readonly_fields = (
+        "actor",
+        "actor_email",
+        "event_type",
+        "success",
+        "ip_address",
+        "user_agent",
+        "metadata",
+        "created_at",
     )

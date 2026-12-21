@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import F, Q
@@ -156,3 +157,64 @@ class ExpiryAlertConfig(UUIDTimeStampedModel):
     def __str__(self) -> str:
         scope = self.category.code if self.category else "GLOBAL"
         return f"{self.name} [{scope}: {self.critical_days}/{self.warning_days}d]"
+
+
+class RecallSeverity(models.TextChoices):
+    """Regulatory severity classification for medicine recalls."""
+
+    CLASS_I = "class_i", "Class I - Critical Hazard"
+    CLASS_II = "class_ii", "Class II - Reversible Hazard"
+    CLASS_III = "class_iii", "Class III - Minor Defect"
+
+
+class RecallStatus(models.TextChoices):
+    """Lifecycle states of a product recall workflow."""
+
+    INITIATED = "initiated", "Initiated"
+    IN_PROGRESS = "in_progress", "In Progress"
+    COMPLETED = "completed", "Completed"
+    CANCELLED = "cancelled", "Cancelled"
+
+
+class MedicineRecall(UUIDTimeStampedModel):
+    """Track safety/regulatory recalls across medicine batches and warehouses."""
+
+    recall_number = models.CharField(max_length=64, unique=True, db_index=True)
+    medicine = models.ForeignKey(
+        Medicine,
+        on_delete=models.PROTECT,
+        related_name="recalls",
+    )
+    batches = models.ManyToManyField(
+        MedicineBatch,
+        blank=True,
+        related_name="recalls",
+    )
+    severity = models.CharField(
+        max_length=16,
+        choices=RecallSeverity.choices,
+        default=RecallSeverity.CLASS_I,
+    )
+    status = models.CharField(
+        max_length=24,
+        choices=RecallStatus.choices,
+        default=RecallStatus.INITIATED,
+        db_index=True,
+    )
+    reason = models.TextField()
+    regulatory_authority = models.CharField(max_length=120, blank=True)
+    initiated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="initiated_recalls",
+    )
+    initiated_at = models.DateTimeField(auto_now_add=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-initiated_at"]
+
+    def __str__(self) -> str:
+        return f"{self.recall_number} ({self.medicine.sku}, {self.severity})"

@@ -7,8 +7,10 @@ from typing import Any
 
 import pandas as pd
 from django.conf import settings
+from django.db.models import Sum
 from ml.baseline import forecast_baseline_sku
 from ml.evaluation import evaluate_models_for_sku
+from ml.inventory_risk import calculate_reorder_metrics
 from ml.preprocessing import (
     FEATURE_COLUMNS,
     chronological_train_test_split,
@@ -18,6 +20,8 @@ from ml.preprocessing import (
 )
 from ml.xgboost_forecaster import forecast_xgboost_sku
 
+from apps.inventory.models import InventoryItem
+from apps.procurement.models import PurchaseOrderItem, PurchaseOrderStatus
 from apps.products.models import Medicine
 
 from .models import DemandForecast
@@ -126,8 +130,69 @@ def run_forecast_evaluation(sku: str | None = None) -> dict[str, Any]:
     }
 
 
+def get_reorder_recommendations(horizon_days: int = 30) -> dict[str, Any]:
+    """Generate dynamic reorder suggestions combining live inventory, POs, and ML demand."""
+    raw_df, is_synthetic = load_or_generate_demand_df()
+    available_skus = set(raw_df["medicine_sku"].unique().tolist())
+
+    medicines = list(Medicine.objects.filter(is_active=True).order_by("sku"))
+    inv_totals = {
+        row["medicine_id"]: max(0, (row["on_hand"] or 0) - (row["reserved"] or 0))
+        for row in InventoryItem.objects.values("medicine_id").annotate(
+            on_hand=Sum("quantity_on_hand"),
+            reserved=Sum("reserved_quantity"),
+        )
+    }
+    on_order_totals = {
+        row["medicine_id"]: max(0, (row["ordered"] or 0) - (row["received"] or 0))
+        for row in PurchaseOrderItem.objects.filter(
+            purchase_order__status__in=[
+                PurchaseOrderStatus.APPROVED,
+                PurchaseOrderStatus.ORDERED,
+                PurchaseOrderStatus.PARTIALLY_RECEIVED,
+            ]
+        )
+        .values("medicine_id")
+        .annotate(ordered=Sum("quantity_ordered"), received=Sum("quantity_received"))
+    }
+
+    recommendations: list[dict[str, Any]] = []
+    for med in medicines:
+        avail = inv_totals.get(med.id, 0)
+        on_order = on_order_totals.get(med.id, 0)
+        if med.sku in available_skus:
+            fc = forecast_xgboost_sku(raw_df, med.sku, horizon_days=horizon_days)
+            daily_avg = float(fc["predicted_daily_avg"])
+            total_pred = float(fc["predicted_total_demand"])
+            rmse = float(fc["holdout_rmse"])
+        else:
+            daily_avg = max(1.0, float(med.reorder_level) / 14.0)
+            total_pred = daily_avg * horizon_days
+            rmse = max(1.0, daily_avg * 0.25)
+
+        rec = calculate_reorder_metrics(
+            medicine_sku=med.sku,
+            medicine_name=med.brand_name,
+            current_available=avail,
+            on_order_quantity=on_order,
+            predicted_daily_avg=daily_avg,
+            predicted_horizon_total=total_pred,
+            holdout_rmse=rmse,
+            lead_time_days=7,
+        )
+        recommendations.append(rec)
+
+    recommendations.sort(key=lambda r: r["recommended_reorder_quantity"], reverse=True)
+    return {
+        "is_synthetic_dataset": is_synthetic,
+        "horizon_days": horizon_days,
+        "recommendations": recommendations,
+    }
+
+
 __all__ = [
     "generate_synthetic_demand_dataframe",
+    "get_reorder_recommendations",
     "load_or_generate_demand_df",
     "run_baseline_forecast",
     "run_forecast_evaluation",

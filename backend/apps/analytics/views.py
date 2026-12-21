@@ -13,6 +13,7 @@ from apps.accounts.permissions import roles_or_auditor_readonly
 from apps.core.responses import success_response
 
 from .services import (
+    get_reorder_recommendations,
     run_baseline_forecast,
     run_forecast_evaluation,
     run_preprocessing_summary,
@@ -80,3 +81,11 @@ class AnalyticsViewSet(viewsets.ViewSet):
                 status=404,
             )
         return success_response(data=result)
+
+    @action(detail=False, methods=["get"], url_path="reorder-recommendations")
+    def reorder_recommendations(self, request: Request) -> Response:
+        try:
+            horizon = max(7, min(int(request.query_params.get("horizon_days", "30")), 90))
+        except ValueError:
+            horizon = 30
+        return success_response(data=get_reorder_recommendations(horizon_days=horizon))

@@ -19,7 +19,7 @@
 | 014 | Phase 2 | Develop secure login and logout | `feature/014-login-logout` | #14 | Done |
 | 015 | Phase 2 | Implement role-based access control | `feature/015-rbac` | #15 | Done |
 | 016 | Phase 2 | Develop password reset functionality | `feature/016-password-reset` | #16 | Done |
-| 017 | Phase 2 | Implement user profile management | `feature/017-user-profile` | - | Pending |
+| 017 | Phase 2 | Implement user profile management | `feature/017-user-profile` | #17 | Done |
 | 018 | Phase 2 | Develop administrator user management | `feature/018-admin-user-management` | - | Pending |
 | 019 | Phase 2 | Implement authentication audit logs | `feature/019-auth-audit-logs` | - | Pending |
 | 020 | Phase 2 | Add API rate limiting and security validation | `feature/020-rate-limiting-security` | - | Pending |

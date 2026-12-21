@@ -124,3 +124,30 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
             raise serializers.ValidationError({"new_password_confirm": "Passwords do not match."})
         validate_password(attrs["new_password"])
         return attrs
+
+
+class ProfileUpdateSerializer(serializers.ModelSerializer):
+    """Allow authenticated users to update safe personal profile attributes."""
+
+    class Meta:
+        model = User
+        fields = ("first_name", "last_name", "phone", "department")
+
+
+class ChangePasswordSerializer(serializers.Serializer):
+    """Validate current password and new replacement password."""
+
+    current_password = serializers.CharField(write_only=True)
+    new_password = serializers.CharField(write_only=True, min_length=8)
+    new_password_confirm = serializers.CharField(write_only=True, min_length=8)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        user: User = self.context["request"].user
+        if not user.check_password(attrs["current_password"]):
+            raise serializers.ValidationError(
+                {"current_password": "Current password is incorrect."}
+            )
+        if attrs["new_password"] != attrs["new_password_confirm"]:
+            raise serializers.ValidationError({"new_password_confirm": "Passwords do not match."})
+        validate_password(attrs["new_password"], user=user)
+        return attrs

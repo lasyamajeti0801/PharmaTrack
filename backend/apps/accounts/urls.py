@@ -4,6 +4,7 @@ from django.urls import path
 
 from .views import (
     ActivateAccountView,
+    ChangePasswordView,
     LogoutView,
     MyPermissionsView,
     PasswordResetConfirmView,
@@ -12,6 +13,7 @@ from .views import (
     PharmaTrackTokenRefreshView,
     PharmaTrackTokenVerifyView,
     RegisterView,
+    UserProfileView,
 )
 
 app_name = "accounts"
@@ -21,6 +23,8 @@ urlpatterns = [
     path("auth/activate/", ActivateAccountView.as_view(), name="activate"),
     path("auth/login/", PharmaTrackTokenObtainPairView.as_view(), name="login"),
     path("auth/logout/", LogoutView.as_view(), name="logout"),
+    path("auth/me/", UserProfileView.as_view(), name="user-profile"),
+    path("auth/change-password/", ChangePasswordView.as_view(), name="change-password"),
     path("auth/password-reset/", PasswordResetRequestView.as_view(), name="password-reset"),
     path(
         "auth/password-reset/confirm/",

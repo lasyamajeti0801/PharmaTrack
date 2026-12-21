@@ -17,9 +17,9 @@ from apps.core.responses import success_response
 from apps.inventory.services import StockOperationError
 
 from .filters import MedicineBatchFilter
-from .models import BatchStatus, MedicineBatch
-from .serializers import MedicineBatchSerializer
-from .services import register_batch
+from .models import BatchStatus, ExpiryAlertConfig, MedicineBatch
+from .serializers import ExpiryAlertConfigSerializer, MedicineBatchSerializer
+from .services import register_batch, scan_and_notify_expiring_batches
 
 
 @extend_schema(tags=["Batches"])
@@ -127,3 +127,23 @@ class MedicineBatchViewSet(viewsets.ModelViewSet):
         return success_response(
             data={"count": qs.count(), "batches": self.get_serializer(qs, many=True).data}
         )
+
+    @action(detail=False, methods=["post"])
+    def scan_expiry(self, request: Request) -> Response:
+        result = scan_and_notify_expiring_batches()
+        return success_response(data=result, message="Expiry notification scan completed.")
+
+
+@extend_schema(tags=["Expiry Alert Rules"])
+class ExpiryAlertConfigViewSet(viewsets.ModelViewSet):
+    """Manage configurable expiry lead-time alert thresholds."""
+
+    queryset = ExpiryAlertConfig.objects.select_related("category").all()
+    serializer_class = ExpiryAlertConfigSerializer
+    permission_classes = [
+        roles_or_auditor_readonly(
+            RoleChoices.PHARMACIST,
+            RoleChoices.WAREHOUSE_MANAGER,
+            RoleChoices.QC_OFFICER,
+        )
+    ]

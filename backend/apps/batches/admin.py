@@ -2,7 +2,13 @@
 
 from django.contrib import admin
 
-from .models import MedicineBatch
+from .models import ExpiryAlertConfig, MedicineBatch
+
+
+@admin.register(ExpiryAlertConfig)
+class ExpiryAlertConfigAdmin(admin.ModelAdmin):
+    list_display = ("name", "category", "critical_days", "warning_days", "notify_role", "is_active")
+    list_filter = ("is_active", "notify_role")
 
 
 @admin.register(MedicineBatch)

@@ -8,9 +8,10 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import F, Q
 
+from apps.accounts.models import RoleChoices
 from apps.core.models import UUIDTimeStampedModel
 from apps.inventory.models import Warehouse, WarehouseLocation
-from apps.products.models import Medicine
+from apps.products.models import Medicine, MedicineCategory
 
 
 class BatchStatus(models.TextChoices):
@@ -117,3 +118,41 @@ class MedicineBatch(UUIDTimeStampedModel):
 
     def __str__(self) -> str:
         return f"{self.batch_number} ({self.medicine.sku}, exp {self.expiry_date})"
+
+
+class ExpiryAlertConfig(UUIDTimeStampedModel):
+    """Configurable lead-time thresholds for automated expiry notifications."""
+
+    name = models.CharField(max_length=120, unique=True)
+    category = models.OneToOneField(
+        MedicineCategory,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="expiry_alert_config",
+    )
+    warning_days = models.PositiveIntegerField(default=60)
+    critical_days = models.PositiveIntegerField(default=15)
+    notify_role = models.CharField(
+        max_length=32,
+        choices=RoleChoices.choices,
+        default=RoleChoices.PHARMACIST,
+    )
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def clean(self) -> None:
+        if self.critical_days > self.warning_days:
+            raise ValidationError(
+                {"critical_days": "Critical days threshold cannot exceed warning days."}
+            )
+
+    def save(self, *args: object, **kwargs: object) -> None:
+        self.full_clean()
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
+        scope = self.category.code if self.category else "GLOBAL"
+        return f"{self.name} [{scope}: {self.critical_days}/{self.warning_days}d]"

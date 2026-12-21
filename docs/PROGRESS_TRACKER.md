@@ -3,7 +3,7 @@
 | Task | Phase | Title | Branch | PR | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | 000 | Bootstrap | Repository initialization & governance | `main` | - | Done |
-| 001 | Phase 1 | Initialize Django backend architecture | `feature/001-backend-foundation` | - | Pending |
+| 001 | Phase 1 | Initialize Django backend architecture | `feature/001-backend-foundation` | #1 | Done |
 | 002 | Phase 1 | Initialize React and TypeScript frontend | `feature/002-frontend-foundation` | - | Pending |
 | 003 | Phase 1 | Configure PostgreSQL database integration | `feature/003-postgresql-integration` | - | Pending |
 | 004 | Phase 1 | Implement environment configuration and secret management | `feature/004-env-secret-management` | - | Pending |

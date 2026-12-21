@@ -91,7 +91,7 @@
 | 086 | Phase 9 | Implement stock shortage prediction | `feature/086-shortage-prediction` | #86 | Done |
 | 087 | Phase 9 | Develop overstock risk detection | `feature/087-overstock-detection` | #87 | Done |
 | 088 | Phase 9 | Implement inventory anomaly detection | `feature/088-anomaly-detection` | #88 | Done |
-| 089 | Phase 9 | Develop cold-chain monitoring and temperature alerts | `feature/089-cold-chain-monitoring` | - | Pending |
+| 089 | Phase 9 | Develop cold-chain monitoring and temperature alerts | `feature/089-cold-chain-monitoring` | #89 | Done |
 | 090 | Phase 9 | Create AI-powered inventory analytics dashboard | `feature/090-ai-analytics-dashboard` | - | Pending |
 | 091 | Phase 10 | Implement centralized notification management | `feature/091-notification-management` | - | Pending |
 | 092 | Phase 10 | Develop global search functionality | `feature/092-global-search` | - | Pending |

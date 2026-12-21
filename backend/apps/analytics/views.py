@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
+
 from drf_spectacular.utils import extend_schema
-from rest_framework import viewsets
+from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -12,10 +14,13 @@ from apps.accounts.models import RoleChoices
 from apps.accounts.permissions import roles_or_auditor_readonly
 from apps.core.responses import success_response
 
+from .models import TemperatureLog
+from .serializers import TemperatureLogSerializer
 from .services import (
     get_overstock_risks,
     get_reorder_recommendations,
     get_shortage_predictions,
+    record_temperature_reading,
     run_baseline_forecast,
     run_forecast_evaluation,
     run_preprocessing_summary,
@@ -112,3 +117,51 @@ class AnalyticsViewSet(viewsets.ViewSet):
     @action(detail=False, methods=["get"])
     def anomalies(self, request: Request) -> Response:
         return success_response(data=scan_inventory_anomalies())
+
+
+@extend_schema(tags=["Cold-Chain Monitoring"])
+class TemperatureLogViewSet(viewsets.ModelViewSet):
+    """Ingest and inspect cold-chain storage temperature logs and excursions."""
+
+    queryset = TemperatureLog.objects.select_related("warehouse", "location").all()
+    serializer_class = TemperatureLogSerializer
+    filterset_fields = ["warehouse", "location", "is_excursion", "sensor_id"]
+    search_fields = ["sensor_id", "warehouse__code", "notes"]
+    permission_classes = [
+        roles_or_auditor_readonly(
+            RoleChoices.QC_OFFICER,
+            RoleChoices.WAREHOUSE_MANAGER,
+            RoleChoices.PHARMACIST,
+        )
+    ]
+
+    def create(self, request: Request, *args: object, **kwargs: object) -> Response:
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        log = record_temperature_reading(
+            warehouse=data["warehouse"],
+            location=data.get("location"),
+            sensor_id=data["sensor_id"],
+            temperature_celsius=data["temperature_celsius"],
+            humidity_pct=data.get("humidity_pct"),
+            min_threshold_c=data.get("min_threshold_c", Decimal("2.00")),
+            max_threshold_c=data.get("max_threshold_c", Decimal("8.00")),
+            notes=data.get("notes", ""),
+        )
+        return Response(self.get_serializer(log).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=False, methods=["get"])
+    def summary(self, request: Request) -> Response:
+        qs = self.get_queryset()
+        total = qs.count()
+        excursions = qs.filter(is_excursion=True).count()
+        return success_response(
+            data={
+                "total_readings": total,
+                "excursion_count": excursions,
+                "compliance_rate_pct": round(((total - excursions) / total) * 100.0, 2)
+                if total > 0
+                else 100.0,
+            }
+        )

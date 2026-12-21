@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -26,12 +27,15 @@ from ml.preprocessing import (
 )
 from ml.xgboost_forecaster import forecast_xgboost_sku
 
+from apps.accounts.models import RoleChoices
 from apps.batches.models import BatchStatus, MedicineBatch
-from apps.inventory.models import InventoryItem, StockTransaction
+from apps.inventory.models import InventoryItem, StockTransaction, Warehouse, WarehouseLocation
+from apps.notifications.models import NotificationCategory, NotificationSeverity
+from apps.notifications.services import emit_notification
 from apps.procurement.models import PurchaseOrderItem, PurchaseOrderStatus
 from apps.products.models import Medicine
 
-from .models import DemandForecast
+from .models import DemandForecast, TemperatureLog
 
 DATASET_PATH = Path(settings.BASE_DIR).parent / "datasets" / "synthetic_pharma_demand.csv"
 
@@ -303,12 +307,59 @@ def scan_inventory_anomalies() -> dict[str, Any]:
     return result
 
 
+def record_temperature_reading(
+    *,
+    warehouse: Warehouse,
+    location: WarehouseLocation | None = None,
+    sensor_id: str,
+    temperature_celsius: Decimal,
+    humidity_pct: Decimal | None = None,
+    min_threshold_c: Decimal = Decimal("2.00"),
+    max_threshold_c: Decimal = Decimal("8.00"),
+    notes: str = "",
+) -> TemperatureLog:
+    """Persist a cold-chain temperature log and issue excursion alerts when out of range."""
+    normalized_sensor = sensor_id.strip().upper()
+    log = TemperatureLog.objects.create(
+        warehouse=warehouse,
+        location=location,
+        sensor_id=normalized_sensor,
+        temperature_celsius=temperature_celsius,
+        humidity_pct=humidity_pct,
+        min_threshold_c=min_threshold_c,
+        max_threshold_c=max_threshold_c,
+        notes=notes,
+    )
+    if log.is_excursion:
+        for role in (RoleChoices.WAREHOUSE_MANAGER, RoleChoices.QC_OFFICER):
+            emit_notification(
+                title=f"Cold-Chain Excursion: {warehouse.code} ({normalized_sensor})",
+                message=(
+                    f"Sensor {normalized_sensor} in {warehouse.name} recorded "
+                    f"{log.temperature_celsius}°C (allowed {log.min_threshold_c}°C to "
+                    f"{log.max_threshold_c}°C)."
+                ),
+                category=NotificationCategory.COLD_CHAIN,
+                severity=NotificationSeverity.CRITICAL,
+                target_role=role,
+                reference_key=f"temp-excursion:{log.id}:{role}",
+                metadata={
+                    "temperature_log_id": str(log.id),
+                    "warehouse_id": str(warehouse.id),
+                    "sensor_id": normalized_sensor,
+                    "temperature_celsius": str(log.temperature_celsius),
+                },
+            )
+    return log
+
+
 __all__ = [
     "generate_synthetic_demand_dataframe",
     "get_overstock_risks",
     "get_reorder_recommendations",
     "get_shortage_predictions",
     "load_or_generate_demand_df",
+    "record_temperature_reading",
     "run_baseline_forecast",
     "run_forecast_evaluation",
     "run_preprocessing_summary",

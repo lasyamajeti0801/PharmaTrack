@@ -48,6 +48,16 @@ export interface Manufacturer {
   medicine_count: number;
 }
 
+export interface DosageForm {
+  id: string;
+  name: string;
+  code: string;
+  route_of_administration: string;
+  unit_of_measure: string;
+  description: string;
+  medicine_count: number;
+}
+
 export const productsService = {
   async listMedicines(params?: Record<string, string | number | boolean | undefined>) {
     const { data } = await apiClient.get<PaginatedResponse<Medicine>>('/medicines/', { params });
@@ -75,6 +85,13 @@ export const productsService = {
 
   async listManufacturers(params?: Record<string, string | number | undefined>) {
     const { data } = await apiClient.get<PaginatedResponse<Manufacturer>>('/manufacturers/', {
+      params,
+    });
+    return data;
+  },
+
+  async listDosageForms(params?: Record<string, string | number | undefined>) {
+    const { data } = await apiClient.get<PaginatedResponse<DosageForm>>('/dosage-forms/', {
       params,
     });
     return data;

@@ -6,7 +6,7 @@ from rest_framework import serializers
 
 from apps.core.validators import validate_clean_code, validate_no_html_tags
 
-from .models import Manufacturer, Medicine, MedicineCategory
+from .models import DosageForm, Manufacturer, Medicine, MedicineCategory
 
 
 class MedicineCategorySerializer(serializers.ModelSerializer):
@@ -67,6 +67,36 @@ class ManufacturerSerializer(serializers.ModelSerializer):
         return validate_clean_code(value, "code").upper()
 
     def validate_country(self, value: str) -> str:
+        return validate_no_html_tags(value)
+
+
+class DosageFormSerializer(serializers.ModelSerializer):
+    """Serializer for pharmaceutical dosage forms and administration routes."""
+
+    medicine_count = serializers.IntegerField(read_only=True, default=0)
+
+    class Meta:
+        model = DosageForm
+        fields = (
+            "id",
+            "name",
+            "code",
+            "route_of_administration",
+            "unit_of_measure",
+            "description",
+            "medicine_count",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = ("id", "created_at", "updated_at", "medicine_count")
+
+    def validate_name(self, value: str) -> str:
+        return validate_no_html_tags(value)
+
+    def validate_code(self, value: str) -> str:
+        return validate_clean_code(value, "code").upper()
+
+    def validate_route_of_administration(self, value: str) -> str:
         return validate_no_html_tags(value)
 
 

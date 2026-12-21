@@ -4,6 +4,7 @@ import { AdminUsersPage } from '@/pages/AdminUsersPage';
 import { AuditLogsPage } from '@/pages/AuditLogsPage';
 import { DashboardPage } from '@/pages/DashboardPage';
 import { LoginPage } from '@/pages/LoginPage';
+import { MedicinesPage } from '@/pages/MedicinesPage';
 import { ModuleWorkspacePage, NotFoundPage } from '@/pages/ModuleWorkspacePage';
 import { PasswordResetPage } from '@/pages/PasswordResetPage';
 import { ProfilePage } from '@/pages/ProfilePage';
@@ -25,16 +26,7 @@ export function AppRoutes() {
           />
         }
       />
-      <Route
-        path="/medicines"
-        element={
-          <ModuleWorkspacePage
-            title="Medicines Catalog"
-            description="Pharmaceutical products, categories, manufacturers, dosages, and barcodes."
-            endpointPath="/api/v1/medicines/"
-          />
-        }
-      />
+      <Route path="/medicines" element={<MedicinesPage />} />
       <Route
         path="/inventory"
         element={

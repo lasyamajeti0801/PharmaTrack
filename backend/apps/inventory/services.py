@@ -161,3 +161,106 @@ def record_stock_removal(
         reason=reason,
         performed_by=performed_by,
     )
+
+
+@transaction.atomic
+def transfer_stock(
+    *,
+    medicine: Medicine,
+    source_warehouse: Warehouse,
+    destination_warehouse: Warehouse,
+    quantity: int,
+    performed_by: User | None = None,
+    source_location: WarehouseLocation | None = None,
+    destination_location: WarehouseLocation | None = None,
+    reference_number: str = "",
+    idempotency_key: str | None = None,
+    reason: str = "Inter-warehouse stock transfer",
+) -> tuple[StockTransaction, StockTransaction]:
+    """Atomically move stock between two warehouse locations with cold-chain checks."""
+    if quantity <= 0:
+        raise StockOperationError("Transfer quantity must be positive.", code="invalid_quantity")
+    if (
+        source_warehouse.id == destination_warehouse.id
+        and (source_location.id if source_location else None)
+        == (destination_location.id if destination_location else None)
+    ):
+        raise StockOperationError(
+            "Source and destination must be different.",
+            code="same_source_destination",
+        )
+    if not destination_warehouse.is_active:
+        raise StockOperationError(
+            "Destination warehouse is inactive.", code="inactive_warehouse"
+        )
+    if medicine.cold_chain_required and not destination_warehouse.supports_cold_chain:
+        raise StockOperationError(
+            "Cold-chain medicine cannot be transferred to a non-cold-chain warehouse.",
+            code="cold_chain_incompatible",
+        )
+
+    _validate_location_for_warehouse(source_warehouse, source_location)
+    _validate_location_for_warehouse(destination_warehouse, destination_location)
+
+    out_key = f"{idempotency_key}:out" if idempotency_key else None
+    in_key = f"{idempotency_key}:in" if idempotency_key else None
+    _check_idempotency(out_key)
+    _check_idempotency(in_key)
+
+    source_item = (
+        InventoryItem.objects.select_for_update()
+        .filter(medicine=medicine, warehouse=source_warehouse, location=source_location)
+        .first()
+    )
+    if source_item is None or source_item.available_quantity < quantity:
+        avail = source_item.available_quantity if source_item else 0
+        raise StockOperationError(
+            f"Insufficient available stock at source ({avail} available, {quantity} requested).",
+            code="insufficient_stock",
+            status_code=409,
+        )
+
+    dest_item, created = InventoryItem.objects.select_for_update().get_or_create(
+        medicine=medicine,
+        warehouse=destination_warehouse,
+        location=destination_location,
+        defaults={
+            "quantity_on_hand": 0,
+            "reserved_quantity": 0,
+            "reorder_threshold": medicine.reorder_level,
+        },
+    )
+    if not created:
+        dest_item = InventoryItem.objects.select_for_update().get(pk=dest_item.pk)
+
+    source_item.quantity_on_hand -= quantity
+    source_item.save(update_fields=["quantity_on_hand", "updated_at"])
+
+    dest_item.quantity_on_hand += quantity
+    dest_item.save(update_fields=["quantity_on_hand", "updated_at"])
+
+    tx_out = StockTransaction.objects.create(
+        inventory_item=source_item,
+        medicine=medicine,
+        warehouse=source_warehouse,
+        transaction_type=TransactionType.TRANSFER_OUT,
+        quantity_delta=-quantity,
+        balance_after=source_item.quantity_on_hand,
+        reference_number=reference_number,
+        idempotency_key=out_key,
+        reason=reason,
+        performed_by=performed_by,
+    )
+    tx_in = StockTransaction.objects.create(
+        inventory_item=dest_item,
+        medicine=medicine,
+        warehouse=destination_warehouse,
+        transaction_type=TransactionType.TRANSFER_IN,
+        quantity_delta=quantity,
+        balance_after=dest_item.quantity_on_hand,
+        reference_number=reference_number,
+        idempotency_key=in_key,
+        reason=reason,
+        performed_by=performed_by,
+    )
+    return tx_out, tx_in

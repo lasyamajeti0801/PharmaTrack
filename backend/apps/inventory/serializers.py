@@ -177,3 +177,28 @@ class StockRemovalSerializer(StockEntrySerializer):
     """Input serializer for transactional stock removal operations."""
 
     reason = serializers.CharField(max_length=255, required=False, default="Stock dispatch")
+
+
+class StockTransferSerializer(serializers.Serializer):
+    """Input serializer for inter-warehouse stock transfer operations."""
+
+    medicine = serializers.PrimaryKeyRelatedField(queryset=Medicine.objects.all())
+    source_warehouse = serializers.PrimaryKeyRelatedField(queryset=Warehouse.objects.all())
+    source_location = serializers.PrimaryKeyRelatedField(
+        queryset=WarehouseLocation.objects.all(), required=False, allow_null=True
+    )
+    destination_warehouse = serializers.PrimaryKeyRelatedField(queryset=Warehouse.objects.all())
+    destination_location = serializers.PrimaryKeyRelatedField(
+        queryset=WarehouseLocation.objects.all(), required=False, allow_null=True
+    )
+    quantity = serializers.IntegerField(min_value=1)
+    reference_number = serializers.CharField(max_length=100, required=False, default="")
+    idempotency_key = serializers.CharField(
+        max_length=120, required=False, allow_null=True, allow_blank=True
+    )
+    reason = serializers.CharField(
+        max_length=255, required=False, default="Inter-warehouse stock transfer"
+    )
+
+    def validate_reason(self, value: str) -> str:
+        return validate_no_html_tags(value)

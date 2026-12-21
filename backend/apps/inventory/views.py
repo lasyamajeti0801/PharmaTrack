@@ -20,10 +20,16 @@ from .serializers import (
     StockEntrySerializer,
     StockRemovalSerializer,
     StockTransactionSerializer,
+    StockTransferSerializer,
     WarehouseLocationSerializer,
     WarehouseSerializer,
 )
-from .services import StockOperationError, record_stock_entry, record_stock_removal
+from .services import (
+    StockOperationError,
+    record_stock_entry,
+    record_stock_removal,
+    transfer_stock,
+)
 
 
 @extend_schema(tags=["Warehouses"])
@@ -188,5 +194,43 @@ class StockRemovalView(APIView):
         return success_response(
             data=StockTransactionSerializer(tx).data,
             message="Stock removal recorded.",
+            status_code=status.HTTP_200_OK,
+        )
+
+
+@extend_schema(tags=["Inventory"], request=StockTransferSerializer)
+class StockTransferView(APIView):
+    """Atomically transfer stock between warehouses or storage locations."""
+
+    permission_classes = [roles_or_auditor_readonly(RoleChoices.WAREHOUSE_MANAGER)]
+
+    def post(self, request: Request) -> Response:
+        serializer = StockTransferSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            tx_out, tx_in = transfer_stock(
+                medicine=data["medicine"],
+                source_warehouse=data["source_warehouse"],
+                source_location=data.get("source_location"),
+                destination_warehouse=data["destination_warehouse"],
+                destination_location=data.get("destination_location"),
+                quantity=data["quantity"],
+                reference_number=data.get("reference_number", ""),
+                idempotency_key=data.get("idempotency_key") or None,
+                reason=data.get("reason", "Inter-warehouse stock transfer"),
+                performed_by=request.user,
+            )
+        except StockOperationError as exc:
+            return Response(
+                {"success": False, "error": {"code": exc.code, "message": exc.message}},
+                status=exc.status_code,
+            )
+        return success_response(
+            data={
+                "transfer_out": StockTransactionSerializer(tx_out).data,
+                "transfer_in": StockTransactionSerializer(tx_in).data,
+            },
+            message="Inter-warehouse stock transfer completed.",
             status_code=status.HTTP_200_OK,
         )

@@ -24,6 +24,7 @@ from rest_framework_simplejwt.views import (
 
 from apps.core.exceptions import pharmatrack_exception_handler
 from apps.core.responses import success_response
+from apps.core.throttles import AuthEndpointThrottle
 
 from .audit import record_audit_event
 from .models import AuditEventChoices, AuditLog, RoleChoices, User
@@ -50,6 +51,7 @@ class PharmaTrackTokenObtainPairView(TokenObtainPairView):
     """Obtain JWT access and refresh token pair and record login audit trail."""
 
     serializer_class = PharmaTrackTokenObtainPairSerializer
+    throttle_classes = [AuthEndpointThrottle]
 
     def post(self, request: Request, *args: object, **kwargs: object) -> Response:
         email = str(request.data.get("email", "")).strip().lower()
@@ -93,6 +95,7 @@ class RegisterView(APIView):
 
     permission_classes = [AllowAny]
     authentication_classes = []
+    throttle_classes = [AuthEndpointThrottle]
 
     def post(self, request: Request) -> Response:
         serializer = RegisterSerializer(data=request.data)
@@ -125,6 +128,7 @@ class ActivateAccountView(APIView):
 
     permission_classes = [AllowAny]
     authentication_classes = []
+    throttle_classes = [AuthEndpointThrottle]
 
     def post(self, request: Request) -> Response:
         serializer = ActivateAccountSerializer(data=request.data)
@@ -232,6 +236,7 @@ class PasswordResetRequestView(APIView):
 
     permission_classes = [AllowAny]
     authentication_classes = []
+    throttle_classes = [AuthEndpointThrottle]
 
     def post(self, request: Request) -> Response:
         serializer = PasswordResetRequestSerializer(data=request.data)
@@ -263,6 +268,7 @@ class PasswordResetConfirmView(APIView):
 
     permission_classes = [AllowAny]
     authentication_classes = []
+    throttle_classes = [AuthEndpointThrottle]
 
     def post(self, request: Request) -> Response:
         serializer = PasswordResetConfirmSerializer(data=request.data)

@@ -8,6 +8,8 @@ from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
+from apps.core.validators import validate_no_html_tags
+
 from .models import AuditLog, RoleChoices, User
 
 
@@ -74,6 +76,15 @@ class RegisterSerializer(serializers.ModelSerializer):
         if value == RoleChoices.SUPER_ADMIN:
             raise serializers.ValidationError("Self-registration as Super Admin is not permitted.")
         return value
+
+    def validate_first_name(self, value: str) -> str:
+        return validate_no_html_tags(value)
+
+    def validate_last_name(self, value: str) -> str:
+        return validate_no_html_tags(value)
+
+    def validate_department(self, value: str) -> str:
+        return validate_no_html_tags(value)
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         if attrs["password"] != attrs["password_confirm"]:

@@ -7,10 +7,12 @@ import {
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  Search,
   Sun,
+  X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -21,6 +23,7 @@ import {
   type NotificationItem,
   type UnreadCount,
 } from '@/services/notificationsService';
+import { systemService, type GlobalSearchItem } from '@/services/systemService';
 
 interface TopHeaderProps {
   sidebarCollapsed: boolean;
@@ -37,9 +40,15 @@ export function TopHeader({
 }: TopHeaderProps) {
   const { theme, toggleTheme } = useTheme();
   const { user, isAuthenticated, logout } = useAuth();
+  const navigate = useNavigate();
+
   const [notifOpen, setNotifOpen] = useState(false);
   const [counts, setCounts] = useState<UnreadCount>({ unread_count: 0, critical_unread: 0 });
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<GlobalSearchItem[]>([]);
+  const [searchOpen, setSearchOpen] = useState(false);
 
   useEffect(() => {
     if (!isAuthenticated || !user) {
@@ -77,6 +86,32 @@ export function TopHeader({
     };
   }, [notifOpen, isAuthenticated, user]);
 
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (!isAuthenticated || trimmed.length < 2) {
+      setSearchResults([]);
+      return;
+    }
+    let active = true;
+    const timer = window.setTimeout(() => {
+      void systemService
+        .globalSearch(trimmed, 4)
+        .then((res) => {
+          if (active) {
+            setSearchResults(res.results);
+            setSearchOpen(true);
+          }
+        })
+        .catch(() => {
+          if (active) setSearchResults([]);
+        });
+    }, 180);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [searchQuery, isAuthenticated]);
+
   async function handleMarkRead(id: string) {
     try {
       await notificationsService.markRead(id);
@@ -98,7 +133,7 @@ export function TopHeader({
   }
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b bg-card/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-card/80 sm:px-6">
+    <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b bg-card/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-card/80 sm:px-6">
       <div className="flex items-center gap-3">
         <Button
           variant="ghost"
@@ -130,7 +165,80 @@ export function TopHeader({
       </div>
 
       <div className="relative flex items-center gap-2 sm:gap-3">
-        <Badge variant="outline" className="hidden sm:inline-flex">
+        <div className="relative hidden md:block">
+          <div className="flex items-center rounded-md border border-border bg-background px-2.5 py-1">
+            <Search className="mr-1.5 h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+            <input
+              type="search"
+              aria-label="Global search"
+              placeholder="Search SKUs, batches, orders..."
+              value={searchQuery}
+              onFocus={() => {
+                if (searchResults.length > 0) setSearchOpen(true);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  setSearchOpen(false);
+                }
+              }}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-44 bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus:outline-none lg:w-60"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => {
+                  setSearchQuery('');
+                  setSearchResults([]);
+                  setSearchOpen(false);
+                }}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
+          {searchOpen && searchQuery.trim().length >= 2 && (
+            <div
+              role="region"
+              aria-label="Global search results"
+              className="absolute right-0 mt-2 w-80 rounded-xl border border-border bg-card p-2 shadow-lg"
+            >
+              {searchResults.length === 0 ? (
+                <p className="py-3 text-center text-xs text-muted-foreground">
+                  No matching supply chain records.
+                </p>
+              ) : (
+                <ul className="max-h-72 space-y-1 overflow-y-auto">
+                  {searchResults.map((item) => (
+                    <li key={`${item.entity_type}-${item.id}`}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearchOpen(false);
+                          navigate(item.route);
+                        }}
+                        className="flex w-full items-start justify-between rounded-lg p-2 text-left text-xs hover:bg-accent"
+                      >
+                        <div>
+                          <div className="font-semibold">{item.title}</div>
+                          <div className="text-[11px] text-muted-foreground">{item.subtitle}</div>
+                        </div>
+                        <Badge variant="outline" className="ml-2 shrink-0 text-[10px]">
+                          {item.entity_type}
+                        </Badge>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </div>
+
+        <Badge variant="outline" className="hidden xl:inline-flex">
           Supply Chain Online
         </Badge>
 

@@ -3,6 +3,8 @@
 import os
 from pathlib import Path
 
+from config.database import get_database_config
+
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-insecure-change-in-production")
@@ -71,10 +73,7 @@ WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
 
 DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
-    }
+    "default": get_database_config(BASE_DIR),
 }
 
 AUTH_PASSWORD_VALIDATORS = [

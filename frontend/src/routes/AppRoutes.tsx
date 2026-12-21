@@ -10,6 +10,7 @@ import { MedicinesPage } from '@/pages/MedicinesPage';
 import { ModuleWorkspacePage, NotFoundPage } from '@/pages/ModuleWorkspacePage';
 import { PasswordResetPage } from '@/pages/PasswordResetPage';
 import { ProfilePage } from '@/pages/ProfilePage';
+import { SuppliersPage } from '@/pages/SuppliersPage';
 import { WarehousesPage } from '@/pages/WarehousesPage';
 
 export function AppRoutes() {
@@ -43,16 +44,7 @@ export function AppRoutes() {
           />
         }
       />
-      <Route
-        path="/suppliers"
-        element={
-          <ModuleWorkspacePage
-            title="Suppliers Directory"
-            description="Approved pharmaceutical suppliers, ratings, and compliance records."
-            endpointPath="/api/v1/suppliers/"
-          />
-        }
-      />
+      <Route path="/suppliers" element={<SuppliersPage />} />
       <Route
         path="/procurement"
         element={

@@ -8,11 +8,13 @@ import { DashboardPage } from '@/pages/DashboardPage';
 import { InventoryPage } from '@/pages/InventoryPage';
 import { LoginPage } from '@/pages/LoginPage';
 import { MedicinesPage } from '@/pages/MedicinesPage';
-import { ModuleWorkspacePage, NotFoundPage } from '@/pages/ModuleWorkspacePage';
+import { AnalyticsPage } from '@/pages/AnalyticsPage';
+import { NotFoundPage } from '@/pages/ModuleWorkspacePage';
 import { OrdersPage } from '@/pages/OrdersPage';
 import { PasswordResetPage } from '@/pages/PasswordResetPage';
 import { ProcurementPage } from '@/pages/ProcurementPage';
 import { ProfilePage } from '@/pages/ProfilePage';
+import { QualityPage } from '@/pages/QualityPage';
 import { ReportsPage } from '@/pages/ReportsPage';
 import { ShipmentsPage } from '@/pages/ShipmentsPage';
 import { SuppliersPage } from '@/pages/SuppliersPage';
@@ -25,30 +27,12 @@ export function AppRoutes() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/forgot-password" element={<PasswordResetPage />} />
       <Route path="/profile" element={<ProfilePage />} />
-      <Route
-        path="/analytics"
-        element={
-          <ModuleWorkspacePage
-            title="AI Demand Forecasting"
-            description="Chronological demand predictions, shortage alerts, and inventory anomaly detection."
-            endpointPath="/api/v1/analytics/"
-          />
-        }
-      />
+      <Route path="/analytics" element={<AnalyticsPage />} />
       <Route path="/medicines" element={<MedicinesPage />} />
       <Route path="/inventory" element={<InventoryPage />} />
       <Route path="/warehouses" element={<WarehousesPage />} />
       <Route path="/batches" element={<BatchesPage />} />
-      <Route
-        path="/quality"
-        element={
-          <ModuleWorkspacePage
-            title="Cold Chain & Quality Control"
-            description="Temperature telemetry alerts, recalls, and damaged stock inspections."
-            endpointPath="/api/v1/quality/"
-          />
-        }
-      />
+      <Route path="/quality" element={<QualityPage />} />
       <Route path="/suppliers" element={<SuppliersPage />} />
       <Route path="/procurement" element={<ProcurementPage />} />
       <Route path="/orders" element={<OrdersPage />} />

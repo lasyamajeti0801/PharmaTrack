@@ -15,6 +15,7 @@ from rest_framework.response import Response
 from apps.accounts.models import RoleChoices
 from apps.accounts.permissions import roles_or_auditor_readonly
 from apps.core.responses import success_response
+from apps.inventory.services import StockOperationError
 from apps.notifications.models import NotificationCategory, NotificationSeverity
 from apps.notifications.services import emit_notification
 
@@ -32,6 +33,12 @@ from .serializers import (
     PurchaseRequisitionSerializer,
     SupplierMedicineSerializer,
     SupplierSerializer,
+)
+from .services import (
+    approve_purchase_order,
+    cancel_purchase_order,
+    dispatch_purchase_order,
+    submit_purchase_order,
 )
 
 
@@ -223,14 +230,22 @@ class PurchaseOrderViewSet(viewsets.ModelViewSet):
     serializer_class = PurchaseOrderSerializer
     filterset_fields = ["status", "supplier", "warehouse"]
     search_fields = ["po_number", "supplier__code", "supplier__name", "warehouse__code"]
-    permission_classes = [
-        roles_or_auditor_readonly(
-            RoleChoices.PHARMACIST,
-            RoleChoices.WAREHOUSE_MANAGER,
-            RoleChoices.FINANCE_MANAGER,
-            RoleChoices.SUPPLIER,
-        )
-    ]
+    def get_permissions(self):
+        if self.action == "approve":
+            return [
+                roles_or_auditor_readonly(
+                    RoleChoices.PHARMACIST,
+                    RoleChoices.FINANCE_MANAGER,
+                )()
+            ]
+        return [
+            roles_or_auditor_readonly(
+                RoleChoices.PHARMACIST,
+                RoleChoices.WAREHOUSE_MANAGER,
+                RoleChoices.FINANCE_MANAGER,
+                RoleChoices.SUPPLIER,
+            )()
+        ]
 
     def perform_create(self, serializer: PurchaseOrderSerializer) -> None:
         serializer.save(created_by=self.request.user)
@@ -284,3 +299,59 @@ class PurchaseOrderViewSet(viewsets.ModelViewSet):
         req.status = RequisitionStatus.CONVERTED
         req.save(update_fields=["status", "updated_at"])
         return Response(self.get_serializer(po).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["post"])
+    def submit(self, request: Request, pk: str | None = None) -> Response:
+        try:
+            po = submit_purchase_order(self.get_object())
+        except StockOperationError as exc:
+            return Response(
+                {"success": False, "error": {"code": exc.code, "message": exc.message}},
+                status=exc.status_code,
+            )
+        return success_response(
+            data=self.get_serializer(po).data,
+            message=f"Purchase order {po.po_number} submitted for approval.",
+        )
+
+    @action(detail=True, methods=["post"])
+    def approve(self, request: Request, pk: str | None = None) -> Response:
+        try:
+            po = approve_purchase_order(self.get_object(), approved_by=request.user)
+        except StockOperationError as exc:
+            return Response(
+                {"success": False, "error": {"code": exc.code, "message": exc.message}},
+                status=exc.status_code,
+            )
+        return success_response(
+            data=self.get_serializer(po).data,
+            message=f"Purchase order {po.po_number} approved.",
+        )
+
+    @action(detail=True, methods=["post"], url_path="dispatch")
+    def dispatch_to_supplier(self, request: Request, pk: str | None = None) -> Response:
+        try:
+            po = dispatch_purchase_order(self.get_object())
+        except StockOperationError as exc:
+            return Response(
+                {"success": False, "error": {"code": exc.code, "message": exc.message}},
+                status=exc.status_code,
+            )
+        return success_response(
+            data=self.get_serializer(po).data,
+            message=f"Purchase order {po.po_number} dispatched to supplier.",
+        )
+
+    @action(detail=True, methods=["post"])
+    def cancel(self, request: Request, pk: str | None = None) -> Response:
+        try:
+            po = cancel_purchase_order(self.get_object())
+        except StockOperationError as exc:
+            return Response(
+                {"success": False, "error": {"code": exc.code, "message": exc.message}},
+                status=exc.status_code,
+            )
+        return success_response(
+            data=self.get_serializer(po).data,
+            message=f"Purchase order {po.po_number} cancelled.",
+        )

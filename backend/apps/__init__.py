@@ -1,0 +1,1 @@
+"""PharmaTrack backend applications package."""

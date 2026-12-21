@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import csv
 from datetime import date, timedelta
+from io import StringIO
 
 from django.db import transaction
+from django.http import HttpResponse
 from drf_spectacular.utils import extend_schema
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -42,6 +45,7 @@ from .services import (
     approve_purchase_order,
     cancel_purchase_order,
     compute_all_supplier_analytics,
+    compute_procurement_report,
     compute_supplier_performance,
     dispatch_purchase_order,
     receive_goods,
@@ -373,6 +377,53 @@ class PurchaseOrderViewSet(viewsets.ModelViewSet):
             data=self.get_serializer(po).data,
             message=f"Purchase order {po.po_number} cancelled.",
         )
+
+    @action(detail=False, methods=["get"])
+    def report(self, request: Request) -> Response:
+        data = compute_procurement_report(
+            start_date=request.query_params.get("start_date"),
+            end_date=request.query_params.get("end_date"),
+        )
+        return success_response(data=data)
+
+    @action(detail=False, methods=["get"], url_path="export-csv")
+    def export_csv(self, request: Request) -> HttpResponse:
+        report_data = compute_procurement_report(
+            start_date=request.query_params.get("start_date"),
+            end_date=request.query_params.get("end_date"),
+        )
+        buffer = StringIO()
+        writer = csv.writer(buffer)
+        writer.writerow(
+            [
+                "po_number",
+                "supplier_code",
+                "supplier_name",
+                "warehouse_code",
+                "status",
+                "total_amount",
+                "paid_amount",
+                "balance_due",
+                "created_at",
+            ]
+        )
+        for row in report_data["orders"]:
+            writer.writerow(
+                [
+                    row["po_number"],
+                    row["supplier_code"],
+                    row["supplier_name"],
+                    row["warehouse_code"],
+                    row["status"],
+                    row["total_amount"],
+                    row["paid_amount"],
+                    row["balance_due"],
+                    row["created_at"],
+                ]
+            )
+        response = HttpResponse(buffer.getvalue(), content_type="text/csv")
+        response["Content-Disposition"] = 'attachment; filename="procurement_report.csv"'
+        return response
 
 
 @extend_schema(tags=["Goods Receipts"])

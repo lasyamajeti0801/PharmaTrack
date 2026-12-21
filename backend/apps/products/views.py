@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from django.db.models import Count, ProtectedError
+from django.db.models import Count, ProtectedError, Q
 from django.http import HttpResponse
 from drf_spectacular.utils import extend_schema
 from rest_framework import status, viewsets
@@ -19,6 +19,7 @@ from .barcodes import (
     build_default_barcode_value,
     generate_code128_svg,
     generate_medicine_qr_png,
+    parse_scanned_code,
 )
 from .filters import MedicineFilter
 from .models import DosageForm, Manufacturer, Medicine, MedicineCategory
@@ -151,6 +152,51 @@ class MedicineViewSet(viewsets.ModelViewSet):
         code_value = medicine.barcode or build_default_barcode_value(medicine.sku)
         png_bytes = generate_medicine_qr_png(str(medicine.id), medicine.sku, code_value)
         return HttpResponse(png_bytes, content_type="image/png")
+
+    @action(detail=False, methods=["get"])
+    def scan(self, request: Request) -> Response:
+        raw_code = str(request.query_params.get("code", "")).strip()
+        if not raw_code:
+            return Response(
+                {
+                    "success": False,
+                    "error": {
+                        "code": "missing_code",
+                        "message": "Query parameter 'code' is required.",
+                    },
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        parsed = parse_scanned_code(raw_code)
+        qs = self.get_queryset()
+        medicine = None
+        if "code" in parsed:
+            code = parsed["code"]
+            medicine = qs.filter(
+                Q(barcode__iexact=code) | Q(sku__iexact=code) | Q(ndc_code__iexact=code)
+            ).first()
+        else:
+            if parsed.get("id"):
+                medicine = qs.filter(pk=parsed["id"]).first()
+            if medicine is None and parsed.get("barcode"):
+                medicine = qs.filter(barcode__iexact=parsed["barcode"]).first()
+            if medicine is None and parsed.get("sku"):
+                medicine = qs.filter(sku__iexact=parsed["sku"]).first()
+
+        if medicine is None:
+            return Response(
+                {
+                    "success": False,
+                    "error": {
+                        "code": "medicine_not_found",
+                        "message": "No medicine matched the scanned barcode or QR payload.",
+                    },
+                },
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        return success_response(data=MedicineSerializer(medicine).data, message="Scan matched.")
 
 
 @extend_schema(tags=["Manufacturers"])

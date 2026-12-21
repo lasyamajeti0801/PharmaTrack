@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Package, Plus, Search, ThermometerSnowflake } from 'lucide-react';
+import { Package, Plus, QrCode, Search, ThermometerSnowflake } from 'lucide-react';
 import React, { useState } from 'react';
 
 import { EmptyState } from '@/components/common/EmptyState';
@@ -16,6 +16,8 @@ export function MedicinesPage() {
   const [storageFilter, setStorageFilter] = useState('');
   const [coldChainOnly, setColdChainOnly] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
+  const [scanCode, setScanCode] = useState('');
+  const [scanResult, setScanResult] = useState<string | null>(null);
   const [sku, setSku] = useState('');
   const [brandName, setBrandName] = useState('');
   const [genericName, setGenericName] = useState('');
@@ -47,6 +49,17 @@ export function MedicinesPage() {
   const handleToggleCreate = (e: React.FormEvent) => {
     e.preventDefault();
     setShowCreate(false);
+  };
+
+  const handleScanLookup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!scanCode.trim()) return;
+    try {
+      const med = await productsService.scanMedicine(scanCode.trim());
+      setScanResult(`Matched: ${med.brand_name} (${med.sku}) — $${med.unit_price}`);
+    } catch {
+      setScanResult('No matching medicine found for scanned code.');
+    }
   };
 
   return (
@@ -169,6 +182,22 @@ export function MedicinesPage() {
               <option value="refrigerated">Refrigerated</option>
               <option value="frozen">Frozen</option>
             </select>
+            <form onSubmit={handleScanLookup} className="flex items-center gap-2">
+              <div className="relative">
+                <QrCode className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                <input
+                  type="text"
+                  value={scanCode}
+                  onChange={(e) => setScanCode(e.target.value)}
+                  placeholder="Scan barcode or QR..."
+                  aria-label="Scan barcode or QR"
+                  className="h-9 rounded-md border bg-background pl-8 pr-3 text-sm"
+                />
+              </div>
+              <Button type="submit" size="sm" variant="outline">
+                Lookup
+              </Button>
+            </form>
             <label className="flex items-center gap-1.5 text-xs font-medium">
               <input
                 type="checkbox"
@@ -183,6 +212,11 @@ export function MedicinesPage() {
           </div>
         </CardHeader>
         <CardContent>
+          {scanResult && (
+            <div className="mb-4 rounded-md border bg-accent/40 px-3 py-2 text-sm">
+              {scanResult}
+            </div>
+          )}
           {medicinesQuery.isLoading ? (
             <div className="space-y-2">
               <Skeleton className="h-10 w-full" />

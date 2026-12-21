@@ -39,3 +39,20 @@ def generate_medicine_qr_png(medicine_id: str, sku: str, barcode_value: str) -> 
     buffer = io.BytesIO()
     img.save(buffer, format="PNG")
     return buffer.getvalue()
+
+
+def parse_scanned_code(raw_code: str) -> dict[str, str]:
+    """Extract lookup identifiers from either plain barcode/SKU text or QR JSON payload."""
+    trimmed = raw_code.strip()
+    if trimmed.startswith("{"):
+        try:
+            parsed = json.loads(trimmed)
+            if isinstance(parsed, dict):
+                return {
+                    "id": str(parsed.get("id", "")).strip(),
+                    "sku": str(parsed.get("sku", "")).strip(),
+                    "barcode": str(parsed.get("barcode", "")).strip(),
+                }
+        except json.JSONDecodeError:
+            pass
+    return {"code": trimmed}

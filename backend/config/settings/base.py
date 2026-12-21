@@ -1,21 +1,23 @@
 """Base Django settings for PharmaTrack."""
 
-import os
 from pathlib import Path
 
 from config.database import get_database_config
+from config.env import (
+    get_bool_env,
+    get_env,
+    get_list_env,
+    load_project_env,
+)
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
+load_project_env(BASE_DIR)
 
-SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-insecure-change-in-production")
+SECRET_KEY = get_env("DJANGO_SECRET_KEY", "dev-insecure-change-in-production")
 
-DEBUG = False
+DEBUG = get_bool_env("DJANGO_DEBUG", False)
 
-ALLOWED_HOSTS: list[str] = [
-    host.strip()
-    for host in os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
-    if host.strip()
-]
+ALLOWED_HOSTS: list[str] = get_list_env("DJANGO_ALLOWED_HOSTS", ["localhost", "127.0.0.1"])
 
 DJANGO_APPS = [
     "django.contrib.admin",
@@ -117,8 +119,8 @@ CHANNEL_LAYERS = {
     }
 }
 
-CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "redis://localhost:6379/0")
-CELERY_RESULT_BACKEND = os.environ.get("CELERY_RESULT_BACKEND", "redis://localhost:6379/1")
+CELERY_BROKER_URL = get_env("CELERY_BROKER_URL", "redis://localhost:6379/0")
+CELERY_RESULT_BACKEND = get_env("CELERY_RESULT_BACKEND", "redis://localhost:6379/1")
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"

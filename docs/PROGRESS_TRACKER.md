@@ -14,7 +14,7 @@
 | 009 | Phase 1 | Configure frontend routing and API client | `feature/009-routing-api-client` | #9 | Done |
 | 010 | Phase 1 | Establish automated CI testing pipeline | `feature/010-ci-testing-pipeline` | #10 | Done |
 | 011 | Phase 2 | Implement custom user model | `feature/011-custom-user-model` | #11 | Done |
-| 012 | Phase 2 | Develop JWT authentication | `feature/012-jwt-authentication` | - | Pending |
+| 012 | Phase 2 | Develop JWT authentication | `feature/012-jwt-authentication` | #12 | Done |
 | 013 | Phase 2 | Implement user registration and account activation | `feature/013-registration-activation` | - | Pending |
 | 014 | Phase 2 | Develop secure login and logout | `feature/014-login-logout` | - | Pending |
 | 015 | Phase 2 | Implement role-based access control | `feature/015-rbac` | - | Pending |

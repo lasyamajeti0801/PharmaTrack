@@ -7,7 +7,7 @@ from rest_framework import serializers
 
 from apps.core.validators import validate_clean_code, validate_no_html_tags
 
-from .models import PharmacyCustomer, SalesOrder, SalesOrderItem
+from .models import PharmacyCustomer, SalesOrder, SalesOrderItem, Shipment
 
 
 class PharmacyCustomerSerializer(serializers.ModelSerializer):
@@ -160,3 +160,53 @@ class SalesOrderSerializer(serializers.ModelSerializer):
             )
         order.recalculate_total()
         return order
+
+
+class ShipmentSerializer(serializers.ModelSerializer):
+    """Serializer for outbound shipments linked to approved/reserved SalesOrders."""
+
+    order_number = serializers.CharField(source="sales_order.order_number", read_only=True)
+    customer_name = serializers.CharField(source="sales_order.customer.name", read_only=True)
+    warehouse_code = serializers.CharField(source="warehouse.code", read_only=True)
+
+    class Meta:
+        model = Shipment
+        fields = (
+            "id",
+            "shipment_number",
+            "sales_order",
+            "order_number",
+            "customer_name",
+            "warehouse",
+            "warehouse_code",
+            "carrier_name",
+            "tracking_number",
+            "status",
+            "cold_chain_container",
+            "dispatched_by",
+            "dispatched_at",
+            "estimated_arrival",
+            "delivered_at",
+            "notes",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = (
+            "id",
+            "warehouse",
+            "status",
+            "dispatched_by",
+            "dispatched_at",
+            "delivered_at",
+            "created_at",
+            "updated_at",
+        )
+
+    def validate_shipment_number(self, value: str) -> str:
+        return validate_clean_code(value, "shipment_number").upper()
+
+    def validate_carrier_name(self, value: str) -> str:
+        return validate_no_html_tags(value)
+
+    def validate_notes(self, value: str) -> str:
+        return validate_no_html_tags(value)

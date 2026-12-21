@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from drf_spectacular.utils import extend_schema
-from rest_framework import viewsets
+from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import SAFE_METHODS
 from rest_framework.request import Request
@@ -14,10 +14,11 @@ from apps.accounts.permissions import roles_or_auditor_readonly
 from apps.core.responses import success_response
 from apps.inventory.services import StockOperationError
 
-from .models import PharmacyCustomer, SalesOrder
-from .serializers import PharmacyCustomerSerializer, SalesOrderSerializer
+from .models import PharmacyCustomer, SalesOrder, Shipment
+from .serializers import PharmacyCustomerSerializer, SalesOrderSerializer, ShipmentSerializer
 from .services import (
     approve_sales_order,
+    create_shipment,
     reject_sales_order,
     release_order_reservation,
     reserve_order_stock,
@@ -175,3 +176,49 @@ class SalesOrderViewSet(viewsets.ModelViewSet):
             data=self.get_serializer(order).data,
             message=f"Reservation released for sales order {order.order_number}.",
         )
+
+
+@extend_schema(tags=["Shipments"])
+class ShipmentViewSet(viewsets.ModelViewSet):
+    """Manage outbound pharmaceutical shipments and carrier dispatch."""
+
+    queryset = Shipment.objects.select_related(
+        "sales_order", "sales_order__customer", "warehouse", "dispatched_by"
+    ).all()
+    serializer_class = ShipmentSerializer
+    filterset_fields = ["status", "warehouse", "cold_chain_container", "sales_order"]
+    search_fields = [
+        "shipment_number",
+        "tracking_number",
+        "carrier_name",
+        "sales_order__order_number",
+    ]
+    permission_classes = [
+        roles_or_auditor_readonly(
+            RoleChoices.WAREHOUSE_MANAGER,
+            RoleChoices.DISTRIBUTOR,
+            RoleChoices.PHARMACIST,
+        )
+    ]
+
+    def create(self, request: Request, *args: object, **kwargs: object) -> Response:
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            shipment = create_shipment(
+                shipment_number=data["shipment_number"],
+                sales_order=data["sales_order"],
+                carrier_name=data["carrier_name"],
+                tracking_number=data.get("tracking_number", ""),
+                estimated_arrival=data.get("estimated_arrival"),
+                cold_chain_container=data.get("cold_chain_container"),
+                notes=data.get("notes", ""),
+                performed_by=request.user,
+            )
+        except StockOperationError as exc:
+            return Response(
+                {"success": False, "error": {"code": exc.code, "message": exc.message}},
+                status=exc.status_code,
+            )
+        return Response(self.get_serializer(shipment).data, status=status.HTTP_201_CREATED)

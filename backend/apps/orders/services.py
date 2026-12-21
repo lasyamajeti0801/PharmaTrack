@@ -6,6 +6,7 @@ from datetime import date
 from decimal import Decimal
 
 from django.db import transaction
+from django.utils import timezone
 
 from apps.accounts.models import RoleChoices, User
 from apps.batches.models import BatchStatus, MedicineBatch
@@ -14,7 +15,13 @@ from apps.inventory.services import StockOperationError
 from apps.notifications.models import NotificationCategory, NotificationSeverity
 from apps.notifications.services import emit_notification
 
-from .models import OrderBatchReservation, SalesOrder, SalesOrderStatus
+from .models import (
+    OrderBatchReservation,
+    SalesOrder,
+    SalesOrderStatus,
+    Shipment,
+    ShipmentStatus,
+)
 
 
 @transaction.atomic
@@ -285,3 +292,103 @@ def release_order_reservation(
     locked.status = SalesOrderStatus.APPROVED
     locked.save(update_fields=["status", "updated_at"])
     return locked
+
+
+@transaction.atomic
+def create_shipment(
+    *,
+    shipment_number: str,
+    sales_order: SalesOrder,
+    carrier_name: str,
+    tracking_number: str = "",
+    estimated_arrival: date | None = None,
+    cold_chain_container: bool | None = None,
+    notes: str = "",
+    performed_by: User | None = None,
+) -> Shipment:
+    """Dispatch reserved FEFO inventory and create a tracked outbound Shipment."""
+    locked = (
+        SalesOrder.objects.select_for_update()
+        .select_related("warehouse", "customer")
+        .prefetch_related("items", "items__medicine")
+        .get(pk=sales_order.pk)
+    )
+    if locked.status == SalesOrderStatus.APPROVED:
+        locked = reserve_order_stock(locked, performed_by=performed_by)
+    elif locked.status != SalesOrderStatus.RESERVED:
+        raise StockOperationError(
+            f"Sales order {locked.order_number} must be approved or reserved before shipping.",
+            code="invalid_order_state",
+            status_code=409,
+        )
+
+    needs_cold = (
+        cold_chain_container
+        if cold_chain_container is not None
+        else any(line.medicine.cold_chain_required for line in locked.items.all())
+    )
+
+    for line in locked.items.all():
+        reservations = list(
+            line.reservations.select_for_update()
+            .select_related("batch", "inventory_item")
+            .all()
+        )
+        for res in reservations:
+            batch = MedicineBatch.objects.select_for_update().get(pk=res.batch_id)
+            item = InventoryItem.objects.select_for_update().get(pk=res.inventory_item_id)
+            qty = res.quantity_reserved
+
+            item.reserved_quantity = max(0, item.reserved_quantity - qty)
+            item.quantity_on_hand = max(0, item.quantity_on_hand - qty)
+            item.save(update_fields=["reserved_quantity", "quantity_on_hand", "updated_at"])
+
+            batch.quantity_remaining = max(0, batch.quantity_remaining - qty)
+            if batch.quantity_remaining == 0:
+                batch.status = BatchStatus.DEPLETED
+            batch.save(update_fields=["quantity_remaining", "status", "updated_at"])
+
+            StockTransaction.objects.create(
+                inventory_item=item,
+                medicine=line.medicine,
+                warehouse=locked.warehouse,
+                transaction_type=TransactionType.STOCK_OUT,
+                quantity_delta=-qty,
+                balance_after=item.quantity_on_hand,
+                reference_number=shipment_number.strip().upper(),
+                reason=(
+                    f"Shipped {qty} units (Batch {batch.batch_number}) "
+                    f"for {locked.order_number}"
+                )[:255],
+                performed_by=performed_by,
+            )
+            res.delete()
+
+    locked.status = SalesOrderStatus.SHIPPED
+    locked.save(update_fields=["status", "updated_at"])
+
+    shipment = Shipment.objects.create(
+        shipment_number=shipment_number.strip().upper(),
+        sales_order=locked,
+        warehouse=locked.warehouse,
+        carrier_name=carrier_name,
+        tracking_number=tracking_number.strip().upper(),
+        status=ShipmentStatus.IN_TRANSIT,
+        cold_chain_container=needs_cold,
+        dispatched_by=performed_by,
+        dispatched_at=timezone.now(),
+        estimated_arrival=estimated_arrival,
+        notes=notes,
+    )
+    emit_notification(
+        title=f"Shipment dispatched: {shipment.shipment_number}",
+        message=(
+            f"Order {locked.order_number} shipped to {locked.customer.name} "
+            f"via {carrier_name}."
+        ),
+        category=NotificationCategory.ORDER,
+        severity=NotificationSeverity.INFO,
+        target_role=RoleChoices.DISTRIBUTOR,
+        reference_key=f"shipment:{shipment.id}",
+    )
+    return shipment

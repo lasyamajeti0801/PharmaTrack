@@ -2,7 +2,7 @@
 
 from django.contrib import admin
 
-from .models import PharmacyCustomer, SalesOrder, SalesOrderItem
+from .models import PharmacyCustomer, SalesOrder, SalesOrderItem, Shipment
 
 
 @admin.register(PharmacyCustomer)
@@ -31,3 +31,17 @@ class SalesOrderAdmin(admin.ModelAdmin):
     list_filter = ("status", "warehouse")
     search_fields = ("order_number", "customer__code")
     inlines = [SalesOrderItemInline]
+
+
+@admin.register(Shipment)
+class ShipmentAdmin(admin.ModelAdmin):
+    list_display = (
+        "shipment_number",
+        "sales_order",
+        "warehouse",
+        "carrier_name",
+        "status",
+        "dispatched_at",
+    )
+    list_filter = ("status", "warehouse", "cold_chain_container")
+    search_fields = ("shipment_number", "tracking_number", "sales_order__order_number")

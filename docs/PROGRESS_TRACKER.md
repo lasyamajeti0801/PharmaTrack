@@ -67,7 +67,7 @@
 | 062 | Phase 7 | Develop sales order creation | `feature/062-sales-orders` | #62 | Done |
 | 063 | Phase 7 | Implement order validation and approval | `feature/063-order-approvals` | #63 | Done |
 | 064 | Phase 7 | Develop stock reservation functionality | `feature/064-stock-reservation` | #64 | Done |
-| 065 | Phase 7 | Implement shipment management | `feature/065-shipment-management` | - | Pending |
+| 065 | Phase 7 | Implement shipment management | `feature/065-shipment-management` | #65 | Done |
 | 066 | Phase 7 | Develop delivery status tracking | `feature/066-delivery-tracking` | - | Pending |
 | 067 | Phase 7 | Implement distributor management | `feature/067-distributor-management` | - | Pending |
 | 068 | Phase 7 | Develop order cancellation and returns | `feature/068-cancellations-returns` | - | Pending |

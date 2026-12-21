@@ -3,13 +3,14 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from .views import PharmacyCustomerViewSet, SalesOrderViewSet
+from .views import PharmacyCustomerViewSet, SalesOrderViewSet, ShipmentViewSet
 
 app_name = "orders"
 
 router = DefaultRouter()
 router.register("customers", PharmacyCustomerViewSet, basename="customer")
 router.register("sales-orders", SalesOrderViewSet, basename="sales-order")
+router.register("shipments", ShipmentViewSet, basename="shipment")
 
 urlpatterns = [
     path("", include(router.urls)),

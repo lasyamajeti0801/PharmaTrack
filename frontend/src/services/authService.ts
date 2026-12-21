@@ -49,4 +49,25 @@ export const authService = {
   async logout(refreshToken: string): Promise<void> {
     await apiClient.post('/auth/logout/', { refresh: refreshToken });
   },
+
+  async requestPasswordReset(email: string): Promise<string> {
+    const { data } = await apiClient.post<{ success: boolean; message: string }>(
+      '/auth/password-reset/',
+      { email },
+    );
+    return data.message;
+  },
+
+  async confirmPasswordReset(payload: {
+    uid: string;
+    token: string;
+    new_password: string;
+    new_password_confirm: string;
+  }): Promise<string> {
+    const { data } = await apiClient.post<{ success: boolean; message: string }>(
+      '/auth/password-reset/confirm/',
+      payload,
+    );
+    return data.message;
+  },
 };

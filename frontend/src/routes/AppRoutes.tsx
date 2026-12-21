@@ -3,12 +3,14 @@ import { Route, Routes } from 'react-router-dom';
 import { DashboardPage } from '@/pages/DashboardPage';
 import { LoginPage } from '@/pages/LoginPage';
 import { ModuleWorkspacePage, NotFoundPage } from '@/pages/ModuleWorkspacePage';
+import { PasswordResetPage } from '@/pages/PasswordResetPage';
 
 export function AppRoutes() {
   return (
     <Routes>
       <Route path="/" element={<DashboardPage />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/forgot-password" element={<PasswordResetPage />} />
       <Route
         path="/analytics"
         element={

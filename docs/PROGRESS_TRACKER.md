@@ -42,7 +42,7 @@
 | 037 | Phase 4 | Develop real-time inventory dashboard | `feature/037-realtime-inventory-dashboard` | #37 | Done |
 | 038 | Phase 4 | Implement low-stock notifications | `feature/038-low-stock-notifications` | #38 | Done |
 | 039 | Phase 4 | Develop inventory adjustment functionality | `feature/039-inventory-adjustments` | #39 | Done |
-| 040 | Phase 4 | Implement inventory transaction history | `feature/040-transaction-history` | - | Pending |
+| 040 | Phase 4 | Implement inventory transaction history | `feature/040-transaction-history` | #40 | Done |
 | 041 | Phase 5 | Implement medicine batch tracking | `feature/041-batch-tracking` | - | Pending |
 | 042 | Phase 5 | Develop batch registration and validation | `feature/042-batch-registration` | - | Pending |
 | 043 | Phase 5 | Implement manufacturing date management | `feature/043-manufacturing-dates` | - | Pending |

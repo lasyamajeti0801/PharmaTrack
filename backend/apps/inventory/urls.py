@@ -8,6 +8,7 @@ from .views import (
     StockAdjustmentView,
     StockEntryView,
     StockRemovalView,
+    StockTransactionViewSet,
     StockTransferView,
     WarehouseLocationViewSet,
     WarehouseViewSet,
@@ -18,6 +19,7 @@ app_name = "inventory"
 router = DefaultRouter()
 router.register("warehouses", WarehouseViewSet, basename="warehouse")
 router.register("warehouse-locations", WarehouseLocationViewSet, basename="warehouse-location")
+router.register("inventory-transactions", StockTransactionViewSet, basename="stock-transaction")
 router.register("inventory", InventoryItemViewSet, basename="inventory-item")
 
 urlpatterns = [

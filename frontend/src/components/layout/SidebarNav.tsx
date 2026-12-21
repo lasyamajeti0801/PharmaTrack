@@ -45,10 +45,11 @@ export function SidebarNav({ collapsed, role = 'super_admin', onNavigate }: Side
                         to={item.path}
                         end={item.path === '/'}
                         onClick={onNavigate}
+                        aria-label={item.label}
                         title={collapsed ? item.label : undefined}
                         className={({ isActive }) =>
                           cn(
-                            'flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors',
+                            'flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal',
                             collapsed && 'justify-center px-2',
                             isActive
                               ? 'bg-teal text-white shadow-sm'
@@ -56,7 +57,7 @@ export function SidebarNav({ collapsed, role = 'super_admin', onNavigate }: Side
                           )
                         }
                       >
-                        <Icon className="h-4 w-4 shrink-0" />
+                        <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                         {!collapsed && <span className="truncate">{item.label}</span>}
                       </NavLink>
                     </li>

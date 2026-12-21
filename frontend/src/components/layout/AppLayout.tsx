@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { Activity, X } from 'lucide-react';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -16,6 +16,17 @@ interface AppLayoutProps {
 export function AppLayout({ children, sidebar, pageTitle }: AppLayoutProps) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMobileMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mobileMenuOpen]);
 
   const defaultSidebar = (collapsed: boolean) => (
     <div className="flex h-full flex-col justify-between p-4 text-white">
@@ -38,8 +49,20 @@ export function AppLayout({ children, sidebar, pageTitle }: AppLayoutProps) {
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary-foreground focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
+
+      <div aria-live="polite" className="sr-only">
+        {pageTitle ? `Navigated to ${pageTitle}` : ''}
+      </div>
+
       {/* Desktop Sidebar */}
       <aside
+        aria-label="Desktop sidebar navigation"
         className={cn(
           'hidden shrink-0 border-r border-navy-light bg-navy transition-all duration-200 lg:block',
           sidebarCollapsed ? 'w-20' : 'w-64',
@@ -60,6 +83,9 @@ export function AppLayout({ children, sidebar, pageTitle }: AppLayoutProps) {
               className="fixed inset-0 bg-black/50"
             />
             <motion.aside
+              role="dialog"
+              aria-modal="true"
+              aria-label="Mobile navigation"
               initial={{ x: -280 }}
               animate={{ x: 0 }}
               exit={{ x: -280 }}
@@ -94,7 +120,7 @@ export function AppLayout({ children, sidebar, pageTitle }: AppLayoutProps) {
           title={pageTitle}
         />
 
-        <main className="flex-1 p-4 sm:p-6">
+        <main id="main-content" tabIndex={-1} className="flex-1 p-4 focus:outline-none sm:p-6">
           <motion.div
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
@@ -105,7 +131,10 @@ export function AppLayout({ children, sidebar, pageTitle }: AppLayoutProps) {
           </motion.div>
         </main>
 
-        <footer className="border-t bg-card px-4 py-3 text-xs text-muted-foreground sm:px-6">
+        <footer
+          role="contentinfo"
+          className="border-t bg-card px-4 py-3 text-xs text-muted-foreground sm:px-6"
+        >
           PharmaTrack Supply Chain Platform — Synthetic demonstration data only; not for clinical
           prescriptions or medical advice.
         </footer>

@@ -15,6 +15,11 @@ from ml.preprocessing import (
     preprocess_demand_series,
     save_synthetic_dataset,
 )
+from ml.xgboost_forecaster import forecast_xgboost_sku
+
+from apps.products.models import Medicine
+
+from .models import DemandForecast
 
 DATASET_PATH = Path(settings.BASE_DIR).parent / "datasets" / "synthetic_pharma_demand.csv"
 
@@ -68,9 +73,46 @@ def run_baseline_forecast(sku: str | None = None, horizon_days: int = 30) -> dic
     }
 
 
+def run_xgboost_forecast(
+    sku: str | None = None, horizon_days: int = 30, persist: bool = True
+) -> dict[str, Any]:
+    """Run XGBoost time-series demand prediction and optionally persist DB forecast records."""
+    raw_df, is_synthetic = load_or_generate_demand_df()
+    skus = [sku] if sku else sorted(raw_df["medicine_sku"].unique().tolist())
+    forecasts = [forecast_xgboost_sku(raw_df, s, horizon_days=horizon_days) for s in skus]
+
+    if persist:
+        med_by_sku = {m.sku: m for m in Medicine.objects.filter(sku__in=skus)}
+        for fc in forecasts:
+            med = med_by_sku.get(fc["medicine_sku"])
+            if med is not None and fc["daily_forecast"]:
+                DemandForecast.objects.create(
+                    medicine=med,
+                    model_name=fc["model_name"],
+                    forecast_horizon_days=horizon_days,
+                    predicted_daily_demand=fc["predicted_daily_avg"],
+                    predicted_total_demand=fc["predicted_total_demand"],
+                    confidence_lower=sum(d["confidence_lower"] for d in fc["daily_forecast"]),
+                    confidence_upper=sum(d["confidence_upper"] for d in fc["daily_forecast"]),
+                    mae=fc["holdout_mae"],
+                    rmse=fc["holdout_rmse"],
+                    is_synthetic_data=is_synthetic,
+                )
+
+    return {
+        "is_synthetic_dataset": is_synthetic,
+        "limitations_note": (
+            "Forecasts use chronological splits on synthetic/historical demand and reflect "
+            "uncertainty widening over longer horizons; not clinically validated."
+        ),
+        "forecasts": forecasts,
+    }
+
+
 __all__ = [
     "generate_synthetic_demand_dataframe",
     "load_or_generate_demand_df",
     "run_baseline_forecast",
     "run_preprocessing_summary",
+    "run_xgboost_forecast",
 ]

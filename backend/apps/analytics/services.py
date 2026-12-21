@@ -8,6 +8,7 @@ from typing import Any
 import pandas as pd
 from django.conf import settings
 from ml.baseline import forecast_baseline_sku
+from ml.evaluation import evaluate_models_for_sku
 from ml.preprocessing import (
     FEATURE_COLUMNS,
     chronological_train_test_split,
@@ -109,10 +110,27 @@ def run_xgboost_forecast(
     }
 
 
+def run_forecast_evaluation(sku: str | None = None) -> dict[str, Any]:
+    """Compare baseline vs XGBoost honestly on chronological holdout periods."""
+    raw_df, is_synthetic = load_or_generate_demand_df()
+    skus = [sku] if sku else sorted(raw_df["medicine_sku"].unique().tolist())
+    evaluations = [evaluate_models_for_sku(raw_df, s) for s in skus]
+    return {
+        "is_synthetic_dataset": is_synthetic,
+        "split_strategy": "chronological_80_20_no_shuffle",
+        "disclaimer": (
+            "Evaluation metrics reflect empirical performance on synthetic or limited historical "
+            "demand series and do not represent clinical or therapeutic validation."
+        ),
+        "evaluations": evaluations,
+    }
+
+
 __all__ = [
     "generate_synthetic_demand_dataframe",
     "load_or_generate_demand_df",
     "run_baseline_forecast",
+    "run_forecast_evaluation",
     "run_preprocessing_summary",
     "run_xgboost_forecast",
 ]

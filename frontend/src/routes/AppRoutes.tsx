@@ -9,6 +9,7 @@ import { LoginPage } from '@/pages/LoginPage';
 import { MedicinesPage } from '@/pages/MedicinesPage';
 import { ModuleWorkspacePage, NotFoundPage } from '@/pages/ModuleWorkspacePage';
 import { PasswordResetPage } from '@/pages/PasswordResetPage';
+import { ProcurementPage } from '@/pages/ProcurementPage';
 import { ProfilePage } from '@/pages/ProfilePage';
 import { SuppliersPage } from '@/pages/SuppliersPage';
 import { WarehousesPage } from '@/pages/WarehousesPage';
@@ -45,16 +46,7 @@ export function AppRoutes() {
         }
       />
       <Route path="/suppliers" element={<SuppliersPage />} />
-      <Route
-        path="/procurement"
-        element={
-          <ModuleWorkspacePage
-            title="Procurement & Purchase Orders"
-            description="Purchase requisitions, PO approvals, and goods receipt workflows."
-            endpointPath="/api/v1/procurement/"
-          />
-        }
-      />
+      <Route path="/procurement" element={<ProcurementPage />} />
       <Route
         path="/orders"
         element={

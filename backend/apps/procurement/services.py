@@ -347,3 +347,54 @@ def compute_all_supplier_analytics() -> list[dict[str, Any]]:
     """Return sorted supplier performance scorecards across all active suppliers."""
     suppliers = Supplier.objects.filter(is_active=True).order_by("-reliability_score", "name")
     return [compute_supplier_performance(s) for s in suppliers]
+
+
+def compute_procurement_report(
+    *, start_date: str | None = None, end_date: str | None = None
+) -> dict[str, Any]:
+    """Generate aggregated procurement spend, PO status breakdown, and payable report."""
+    orders = PurchaseOrder.objects.select_related("supplier", "warehouse").prefetch_related(
+        "payments"
+    )
+    if start_date:
+        orders = orders.filter(created_at__date__gte=start_date)
+    if end_date:
+        orders = orders.filter(created_at__date__lte=end_date)
+
+    order_list = list(orders)
+    status_counts: dict[str, int] = {}
+    total_spend = Decimal("0.00")
+    total_paid = Decimal("0.00")
+    rows: list[dict[str, Any]] = []
+
+    for po in order_list:
+        status_counts[po.status] = status_counts.get(po.status, 0) + 1
+        po_paid = sum(
+            (p.amount for p in po.payments.all() if p.status == SupplierPaymentStatus.COMPLETED),
+            Decimal("0.00"),
+        )
+        if po.status != PurchaseOrderStatus.CANCELLED:
+            total_spend += po.total_amount
+            total_paid += po_paid
+        rows.append(
+            {
+                "po_number": po.po_number,
+                "supplier_code": po.supplier.code,
+                "supplier_name": po.supplier.name,
+                "warehouse_code": po.warehouse.code,
+                "status": po.status,
+                "total_amount": f"{po.total_amount:.2f}",
+                "paid_amount": f"{po_paid:.2f}",
+                "balance_due": f"{max(Decimal('0.00'), po.total_amount - po_paid):.2f}",
+                "created_at": po.created_at.date().isoformat(),
+            }
+        )
+
+    return {
+        "total_orders": len(order_list),
+        "status_breakdown": status_counts,
+        "total_spend": f"{total_spend:.2f}",
+        "total_paid": f"{total_paid:.2f}",
+        "outstanding_payables": f"{max(Decimal('0.00'), total_spend - total_paid):.2f}",
+        "orders": rows,
+    }

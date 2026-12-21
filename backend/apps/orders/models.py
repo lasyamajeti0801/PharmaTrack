@@ -204,3 +204,60 @@ class OrderBatchReservation(UUIDTimeStampedModel):
             f"{self.sales_order_item.sales_order.order_number}: "
             f"{self.batch.batch_number} x {self.quantity_reserved}"
         )
+
+
+class ShipmentStatus(models.TextChoices):
+    """Distribution logistics states for pharmaceutical shipments."""
+
+    PENDING = "pending", "Pending Dispatch"
+    PACKED = "packed", "Packed"
+    IN_TRANSIT = "in_transit", "In Transit"
+    OUT_FOR_DELIVERY = "out_for_delivery", "Out for Delivery"
+    DELIVERED = "delivered", "Delivered"
+    DELAYED = "delayed", "Delayed"
+    CANCELLED = "cancelled", "Cancelled"
+
+
+class Shipment(UUIDTimeStampedModel):
+    """Physical outbound consignment fulfilling a verified pharmaceutical SalesOrder."""
+
+    shipment_number = models.CharField(max_length=64, unique=True, db_index=True)
+    sales_order = models.ForeignKey(
+        SalesOrder,
+        on_delete=models.PROTECT,
+        related_name="shipments",
+    )
+    warehouse = models.ForeignKey(
+        Warehouse,
+        on_delete=models.PROTECT,
+        related_name="shipments",
+    )
+    carrier_name = models.CharField(max_length=120)
+    tracking_number = models.CharField(max_length=80, blank=True, db_index=True)
+    status = models.CharField(
+        max_length=24,
+        choices=ShipmentStatus.choices,
+        default=ShipmentStatus.IN_TRANSIT,
+        db_index=True,
+    )
+    cold_chain_container = models.BooleanField(default=False)
+    dispatched_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="dispatched_shipments",
+    )
+    dispatched_at = models.DateTimeField(null=True, blank=True)
+    estimated_arrival = models.DateField(null=True, blank=True)
+    delivered_at = models.DateTimeField(null=True, blank=True)
+    notes = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["status", "created_at"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.shipment_number} ({self.sales_order.order_number}: {self.status})"

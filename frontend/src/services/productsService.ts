@@ -36,6 +36,18 @@ export interface Medicine {
   description: string;
 }
 
+export interface Manufacturer {
+  id: string;
+  name: string;
+  code: string;
+  country: string;
+  gmp_certificate_number: string;
+  contact_email: string;
+  phone: string;
+  is_active: boolean;
+  medicine_count: number;
+}
+
 export const productsService = {
   async listMedicines(params?: Record<string, string | number | boolean | undefined>) {
     const { data } = await apiClient.get<PaginatedResponse<Medicine>>('/medicines/', { params });
@@ -56,6 +68,13 @@ export const productsService = {
 
   async listCategories(params?: Record<string, string | number | undefined>) {
     const { data } = await apiClient.get<PaginatedResponse<MedicineCategory>>('/categories/', {
+      params,
+    });
+    return data;
+  },
+
+  async listManufacturers(params?: Record<string, string | number | undefined>) {
+    const { data } = await apiClient.get<PaginatedResponse<Manufacturer>>('/manufacturers/', {
       params,
     });
     return data;

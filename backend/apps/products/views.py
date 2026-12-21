@@ -14,8 +14,12 @@ from apps.accounts.models import RoleChoices
 from apps.accounts.permissions import roles_or_auditor_readonly
 from apps.core.responses import success_response
 
-from .models import Medicine, MedicineCategory
-from .serializers import MedicineCategorySerializer, MedicineSerializer
+from .models import Manufacturer, Medicine, MedicineCategory
+from .serializers import (
+    ManufacturerSerializer,
+    MedicineCategorySerializer,
+    MedicineSerializer,
+)
 
 
 @extend_schema(tags=["Medicine Categories"])
@@ -103,3 +107,49 @@ class MedicineViewSet(viewsets.ModelViewSet):
             data=MedicineSerializer(medicine).data,
             message="Medicine deactivated.",
         )
+
+
+@extend_schema(tags=["Manufacturers"])
+class ManufacturerViewSet(viewsets.ModelViewSet):
+    """Manage licensed pharmaceutical manufacturers and GMP metadata."""
+
+    serializer_class = ManufacturerSerializer
+    filterset_fields = ["country", "is_active"]
+    search_fields = ["name", "code", "country", "gmp_certificate_number"]
+    ordering_fields = ["name", "code", "country", "created_at"]
+
+    def get_permissions(self):
+        if self.request.method in SAFE_METHODS:
+            return [
+                roles_or_auditor_readonly(
+                    RoleChoices.PHARMACIST,
+                    RoleChoices.WAREHOUSE_MANAGER,
+                    RoleChoices.SUPPLIER,
+                    RoleChoices.QC_OFFICER,
+                )()
+            ]
+        return [
+            roles_or_auditor_readonly(
+                RoleChoices.PHARMACIST,
+                RoleChoices.WAREHOUSE_MANAGER,
+                RoleChoices.QC_OFFICER,
+            )()
+        ]
+
+    def get_queryset(self):
+        return Manufacturer.objects.annotate(medicine_count=Count("medicines")).order_by("name")
+
+    def destroy(self, request: Request, *args: object, **kwargs: object) -> Response:
+        try:
+            return super().destroy(request, *args, **kwargs)
+        except ProtectedError:
+            return Response(
+                {
+                    "success": False,
+                    "error": {
+                        "code": "manufacturer_in_use",
+                        "message": "Cannot delete manufacturer referenced by existing medicines.",
+                    },
+                },
+                status=status.HTTP_409_CONFLICT,
+            )

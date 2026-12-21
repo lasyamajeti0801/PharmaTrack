@@ -442,3 +442,85 @@ def settle_supplier_payable(
         notes=notes,
         performed_by=performed_by,
     )
+
+
+def compute_revenue_analytics() -> dict[str, Any]:
+    """Compute billed revenue, cash collected, net margin, top medicines, and monthly series."""
+    invoices = list(
+        Invoice.objects.exclude(status__in=[InvoiceStatus.VOID, InvoiceStatus.DRAFT])
+        .select_related("customer")
+        .prefetch_related("items", "items__medicine")
+    )
+    procurement_spend = sum(
+        (
+            po.total_amount
+            for po in PurchaseOrder.objects.exclude(status=PurchaseOrderStatus.CANCELLED)
+        ),
+        Decimal("0.00"),
+    )
+
+    gross_billed = Decimal("0.00")
+    collected_revenue = Decimal("0.00")
+    total_discounts = Decimal("0.00")
+    total_tax = Decimal("0.00")
+    monthly_series: dict[str, dict[str, Decimal]] = {}
+    medicine_rev: dict[str, dict[str, Any]] = {}
+
+    for inv in invoices:
+        gross_billed += inv.total_amount
+        collected_revenue += inv.amount_paid
+        total_discounts += inv.discount_amount
+        total_tax += inv.tax_amount
+
+        month_key = inv.issue_date.strftime("%Y-%m")
+        m_bucket = monthly_series.setdefault(
+            month_key, {"billed": Decimal("0.00"), "collected": Decimal("0.00")}
+        )
+        m_bucket["billed"] += inv.total_amount
+        m_bucket["collected"] += inv.amount_paid
+
+        for line in inv.items.all():
+            med_entry = medicine_rev.setdefault(
+                line.medicine.sku,
+                {
+                    "sku": line.medicine.sku,
+                    "brand_name": line.medicine.brand_name,
+                    "units_billed": 0,
+                    "revenue": Decimal("0.00"),
+                },
+            )
+            med_entry["units_billed"] += line.quantity
+            med_entry["revenue"] += line.line_total
+
+    top_medicines = [
+        {**row, "revenue": f"{row['revenue']:.2f}"}
+        for row in sorted(medicine_rev.values(), key=lambda r: r["revenue"], reverse=True)[:5]
+    ]
+    monthly_trend = [
+        {
+            "month": month,
+            "billed": f"{vals['billed']:.2f}",
+            "collected": f"{vals['collected']:.2f}",
+        }
+        for month, vals in sorted(monthly_series.items())
+    ]
+
+    collection_rate = (
+        round(float((collected_revenue / gross_billed) * Decimal("100.0")), 2)
+        if gross_billed > Decimal("0.00")
+        else 0.0
+    )
+
+    return {
+        "invoice_count": len(invoices),
+        "gross_billed": f"{gross_billed:.2f}",
+        "collected_revenue": f"{collected_revenue:.2f}",
+        "outstanding_receivables": f"{max(Decimal('0.00'), gross_billed - collected_revenue):.2f}",
+        "total_discounts": f"{total_discounts:.2f}",
+        "total_tax": f"{total_tax:.2f}",
+        "procurement_spend": f"{procurement_spend:.2f}",
+        "net_operating_cashflow": f"{(collected_revenue - procurement_spend):.2f}",
+        "collection_rate_pct": collection_rate,
+        "monthly_trend": monthly_trend,
+        "top_medicines": top_medicines,
+    }

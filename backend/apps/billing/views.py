@@ -29,6 +29,7 @@ from .services import (
     apply_discount_to_invoice,
     apply_tax_to_invoice,
     compute_accounts_receivable_aging,
+    compute_revenue_analytics,
     compute_supplier_payables,
     flag_overdue_invoices,
     generate_invoice_from_order,
@@ -201,6 +202,10 @@ class InvoiceViewSet(viewsets.ModelViewSet):
         response = HttpResponse(pdf_bytes, content_type="application/pdf")
         response["Content-Disposition"] = f'attachment; filename="{invoice.invoice_number}.pdf"'
         return response
+
+    @action(detail=False, methods=["get"], url_path="revenue-analytics")
+    def revenue_analytics(self, request: Request) -> Response:
+        return success_response(data=compute_revenue_analytics())
 
 
 @extend_schema(tags=["Tax Rules"])

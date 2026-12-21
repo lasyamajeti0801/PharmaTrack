@@ -20,10 +20,12 @@ from .filters import MedicineBatchFilter
 from .models import BatchStatus, ExpiryAlertConfig, MedicineBatch
 from .serializers import (
     ExpiryAlertConfigSerializer,
+    FEFOAllocationSerializer,
     MedicineBatchSerializer,
     QuarantineBatchSerializer,
 )
 from .services import (
+    allocate_fefo,
     quarantine_batch,
     quarantine_expired_batches,
     register_batch,
@@ -169,6 +171,31 @@ class MedicineBatchViewSet(viewsets.ModelViewSet):
         return success_response(
             data=result,
             message="Expired batches quarantined successfully.",
+        )
+
+    @action(detail=False, methods=["post"], url_path="allocate-fefo")
+    def allocate_fefo_action(self, request: Request) -> Response:
+        serializer = FEFOAllocationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            result = allocate_fefo(
+                medicine=data["medicine"],
+                warehouse=data["warehouse"],
+                quantity=data["quantity"],
+                reference_number=data["reference_number"],
+                reason=data["reason"],
+                commit=data["commit"],
+                performed_by=request.user,
+            )
+        except StockOperationError as exc:
+            return Response(
+                {"success": False, "error": {"code": exc.code, "message": exc.message}},
+                status=exc.status_code,
+            )
+        return success_response(
+            data=result,
+            message="FEFO allocation computed successfully.",
         )
 
 

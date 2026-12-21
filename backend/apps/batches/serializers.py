@@ -7,6 +7,8 @@ from datetime import date
 from rest_framework import serializers
 
 from apps.core.validators import validate_clean_code, validate_no_html_tags
+from apps.inventory.models import Warehouse
+from apps.products.models import Medicine
 
 from .models import ExpiryAlertConfig, MedicineBatch
 
@@ -145,6 +147,24 @@ class QuarantineBatchSerializer(serializers.Serializer):
         required=False,
         default="Quality control hold / expired quarantine",
     )
+
+    def validate_reason(self, value: str) -> str:
+        return validate_no_html_tags(value)
+
+
+class FEFOAllocationSerializer(serializers.Serializer):
+    """Input payload for First-Expiry-First-Out batch allocation."""
+
+    medicine = serializers.PrimaryKeyRelatedField(
+        queryset=Medicine.objects.filter(is_active=True)
+    )
+    warehouse = serializers.PrimaryKeyRelatedField(
+        queryset=Warehouse.objects.filter(is_active=True)
+    )
+    quantity = serializers.IntegerField(min_value=1)
+    reference_number = serializers.CharField(max_length=100, required=False, default="")
+    reason = serializers.CharField(max_length=255, required=False, default="FEFO allocation")
+    commit = serializers.BooleanField(required=False, default=True)
 
     def validate_reason(self, value: str) -> str:
         return validate_no_html_tags(value)

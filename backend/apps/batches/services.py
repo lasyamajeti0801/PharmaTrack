@@ -193,3 +193,91 @@ def quarantine_expired_batches(*, performed_by: User | None = None) -> dict[str,
         "quarantined_count": len(quarantined_numbers),
         "batch_numbers": quarantined_numbers,
     }
+
+
+@transaction.atomic
+def allocate_fefo(
+    *,
+    medicine: Medicine,
+    warehouse: Warehouse,
+    quantity: int,
+    reference_number: str = "",
+    idempotency_key: str | None = None,
+    reason: str = "FEFO allocation",
+    performed_by: User | None = None,
+    commit: bool = True,
+) -> dict[str, Any]:
+    """Allocate units across active, non-expired batches ordered by earliest expiry."""
+    if quantity <= 0:
+        raise StockOperationError("Allocation quantity must be positive.", code="invalid_quantity")
+
+    today = date.today()
+    candidate_batches = list(
+        MedicineBatch.objects.select_for_update()
+        .select_related("location")
+        .filter(
+            medicine=medicine,
+            warehouse=warehouse,
+            status=BatchStatus.ACTIVE,
+            quantity_remaining__gt=0,
+            expiry_date__gt=today,
+        )
+        .order_by("expiry_date", "created_at")
+    )
+
+    total_available = sum(b.quantity_remaining for b in candidate_batches)
+    if total_available < quantity:
+        raise StockOperationError(
+            f"Insufficient non-expired batch stock ({total_available} available, "
+            f"{quantity} requested).",
+            code="insufficient_fefo_stock",
+            status_code=409,
+        )
+
+    remaining_needed = quantity
+    allocations: list[dict[str, Any]] = []
+    for batch in candidate_batches:
+        if remaining_needed == 0:
+            break
+        take = min(remaining_needed, batch.quantity_remaining)
+        after = batch.quantity_remaining - take
+
+        if commit:
+            item_key = f"{idempotency_key}:{batch.id}" if idempotency_key else None
+            record_stock_removal(
+                medicine=medicine,
+                warehouse=warehouse,
+                location=batch.location,
+                quantity=take,
+                reference_number=reference_number or batch.batch_number,
+                idempotency_key=item_key,
+                reason=f"{reason} (Batch {batch.batch_number})"[:255],
+                performed_by=performed_by,
+            )
+            batch.quantity_remaining = after
+            if after == 0:
+                batch.status = BatchStatus.DEPLETED
+            batch.save(update_fields=["quantity_remaining", "status", "updated_at"])
+
+        allocations.append(
+            {
+                "batch_id": str(batch.id),
+                "batch_number": batch.batch_number,
+                "expiry_date": batch.expiry_date.isoformat(),
+                "location_id": str(batch.location_id) if batch.location_id else None,
+                "quantity_allocated": take,
+                "remaining_after": after,
+            }
+        )
+        remaining_needed -= take
+
+    return {
+        "medicine_id": str(medicine.id),
+        "medicine_sku": medicine.sku,
+        "warehouse_id": str(warehouse.id),
+        "warehouse_code": warehouse.code,
+        "requested_quantity": quantity,
+        "allocated_quantity": quantity,
+        "committed": commit,
+        "allocations": allocations,
+    }

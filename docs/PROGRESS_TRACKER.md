@@ -46,7 +46,7 @@
 | 041 | Phase 5 | Implement medicine batch tracking | `feature/041-batch-tracking` | #41 | Done |
 | 042 | Phase 5 | Develop batch registration and validation | `feature/042-batch-registration` | #42 | Done |
 | 043 | Phase 5 | Implement manufacturing date management | `feature/043-manufacturing-dates` | #43 | Done |
-| 044 | Phase 5 | Develop expiry date monitoring | `feature/044-expiry-monitoring` | - | Pending |
+| 044 | Phase 5 | Develop expiry date monitoring | `feature/044-expiry-monitoring` | #44 | Done |
 | 045 | Phase 5 | Implement configurable expiry notifications | `feature/045-expiry-notifications` | - | Pending |
 | 046 | Phase 5 | Develop expired medicine quarantine workflow | `feature/046-expired-quarantine` | - | Pending |
 | 047 | Phase 5 | Implement First-Expiry-First-Out allocation | `feature/047-fefo-allocation` | - | Pending |

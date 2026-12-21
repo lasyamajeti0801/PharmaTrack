@@ -2,18 +2,22 @@
 
 from __future__ import annotations
 
+from datetime import date, timedelta
+
 from drf_spectacular.utils import extend_schema
 from rest_framework import status, viewsets
+from rest_framework.decorators import action
 from rest_framework.permissions import SAFE_METHODS
 from rest_framework.request import Request
 from rest_framework.response import Response
 
 from apps.accounts.models import RoleChoices
 from apps.accounts.permissions import roles_or_auditor_readonly
+from apps.core.responses import success_response
 from apps.inventory.services import StockOperationError
 
 from .filters import MedicineBatchFilter
-from .models import MedicineBatch
+from .models import BatchStatus, MedicineBatch
 from .serializers import MedicineBatchSerializer
 from .services import register_batch
 
@@ -73,3 +77,53 @@ class MedicineBatchViewSet(viewsets.ModelViewSet):
             )
         output = self.get_serializer(batch)
         return Response(output.data, status=status.HTTP_201_CREATED)
+
+    @action(detail=False, methods=["get"])
+    def expiring(self, request: Request) -> Response:
+        try:
+            days = int(request.query_params.get("days", "30"))
+        except ValueError:
+            days = 30
+        days = max(1, min(days, 365))
+
+        today = date.today()
+        cutoff = today + timedelta(days=days)
+        qs = self.get_queryset().filter(
+            status=BatchStatus.ACTIVE,
+            quantity_remaining__gt=0,
+            expiry_date__gt=today,
+            expiry_date__lte=cutoff,
+        )
+        base_active = self.get_queryset().filter(
+            status=BatchStatus.ACTIVE, quantity_remaining__gt=0
+        )
+        summary = {
+            "within_30_days": base_active.filter(
+                expiry_date__gt=today, expiry_date__lte=today + timedelta(days=30)
+            ).count(),
+            "within_60_days": base_active.filter(
+                expiry_date__gt=today, expiry_date__lte=today + timedelta(days=60)
+            ).count(),
+            "within_90_days": base_active.filter(
+                expiry_date__gt=today, expiry_date__lte=today + timedelta(days=90)
+            ).count(),
+            "expired_count": self.get_queryset()
+            .filter(quantity_remaining__gt=0, expiry_date__lte=today)
+            .count(),
+        }
+        return success_response(
+            data={
+                "window_days": days,
+                "summary": summary,
+                "count": qs.count(),
+                "batches": self.get_serializer(qs, many=True).data,
+            }
+        )
+
+    @action(detail=False, methods=["get"])
+    def expired(self, request: Request) -> Response:
+        today = date.today()
+        qs = self.get_queryset().filter(quantity_remaining__gt=0, expiry_date__lte=today)
+        return success_response(
+            data={"count": qs.count(), "batches": self.get_serializer(qs, many=True).data}
+        )

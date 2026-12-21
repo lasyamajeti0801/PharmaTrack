@@ -88,3 +88,47 @@ def predict_shortage_risk(
         "shortfall_units": shortfall_units,
         "risk_level": risk_level,
     }
+
+
+def assess_overstock_risk(
+    *,
+    medicine_sku: str,
+    medicine_name: str,
+    current_available: int,
+    predicted_daily_avg: float,
+    unit_price: float,
+    max_cover_days: int = 90,
+    earliest_expiry_days: int | None = None,
+) -> dict[str, Any]:
+    """Identify excess inventory tying up working capital or facing expiry waste."""
+    daily_rate = max(0.01, predicted_daily_avg)
+    days_of_cover = round(current_available / daily_rate, 1)
+    max_recommended_units = math.ceil(daily_rate * max_cover_days)
+    excess_units = max(0, current_available - max_recommended_units)
+
+    expiry_at_risk_units = 0
+    if earliest_expiry_days is not None and earliest_expiry_days > 0:
+        consumable_before_expiry = math.floor(daily_rate * earliest_expiry_days)
+        if current_available > consumable_before_expiry:
+            expiry_at_risk_units = current_available - consumable_before_expiry
+
+    capital_tied_up = round(excess_units * unit_price, 2)
+    if excess_units > 0 and expiry_at_risk_units > 0:
+        risk_level = "high"
+    elif excess_units > 0 or days_of_cover > max_cover_days:
+        risk_level = "moderate"
+    else:
+        risk_level = "none"
+
+    return {
+        "medicine_sku": medicine_sku,
+        "medicine_name": medicine_name,
+        "current_available": current_available,
+        "predicted_daily_avg": round(daily_rate, 2),
+        "days_of_cover": days_of_cover,
+        "max_recommended_units": max_recommended_units,
+        "excess_units": excess_units,
+        "expiry_at_risk_units": expiry_at_risk_units,
+        "capital_tied_up": f"{capital_tied_up:.2f}",
+        "risk_level": risk_level,
+    }

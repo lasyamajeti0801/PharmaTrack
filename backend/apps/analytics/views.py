@@ -13,6 +13,7 @@ from apps.accounts.permissions import roles_or_auditor_readonly
 from apps.core.responses import success_response
 
 from .services import (
+    get_overstock_risks,
     get_reorder_recommendations,
     get_shortage_predictions,
     run_baseline_forecast,
@@ -98,3 +99,11 @@ class AnalyticsViewSet(viewsets.ViewSet):
         except ValueError:
             horizon = 30
         return success_response(data=get_shortage_predictions(horizon_days=horizon))
+
+    @action(detail=False, methods=["get"], url_path="overstock-risk")
+    def overstock_risk(self, request: Request) -> Response:
+        try:
+            max_cover = max(30, min(int(request.query_params.get("max_cover_days", "90")), 365))
+        except ValueError:
+            max_cover = 90
+        return success_response(data=get_overstock_risks(max_cover_days=max_cover))

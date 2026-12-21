@@ -202,3 +202,27 @@ class StockTransferSerializer(serializers.Serializer):
 
     def validate_reason(self, value: str) -> str:
         return validate_no_html_tags(value)
+
+
+class StockAdjustmentSerializer(serializers.Serializer):
+    """Input serializer for audited inventory reconciliation adjustments."""
+
+    medicine = serializers.PrimaryKeyRelatedField(queryset=Medicine.objects.all())
+    warehouse = serializers.PrimaryKeyRelatedField(queryset=Warehouse.objects.all())
+    location = serializers.PrimaryKeyRelatedField(
+        queryset=WarehouseLocation.objects.all(), required=False, allow_null=True
+    )
+    quantity_delta = serializers.IntegerField()
+    reason = serializers.CharField(max_length=255)
+    reference_number = serializers.CharField(max_length=100, required=False, default="")
+    idempotency_key = serializers.CharField(
+        max_length=128, required=False, allow_null=True, allow_blank=True
+    )
+
+    def validate_quantity_delta(self, value: int) -> int:
+        if value == 0:
+            raise serializers.ValidationError("Adjustment delta must be non-zero.")
+        return value
+
+    def validate_reason(self, value: str) -> str:
+        return validate_no_html_tags(value)

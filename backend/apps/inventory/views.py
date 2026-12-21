@@ -18,6 +18,7 @@ from apps.core.responses import success_response
 from .models import InventoryItem, Warehouse, WarehouseLocation
 from .serializers import (
     InventoryItemSerializer,
+    StockAdjustmentSerializer,
     StockEntrySerializer,
     StockRemovalSerializer,
     StockTransactionSerializer,
@@ -27,6 +28,7 @@ from .serializers import (
 )
 from .services import (
     StockOperationError,
+    adjust_stock,
     record_stock_entry,
     record_stock_removal,
     transfer_stock,
@@ -265,5 +267,40 @@ class StockTransferView(APIView):
                 "transfer_in": StockTransactionSerializer(tx_in).data,
             },
             message="Inter-warehouse stock transfer completed.",
+            status_code=status.HTTP_200_OK,
+        )
+
+
+@extend_schema(tags=["Inventory"], request=StockAdjustmentSerializer)
+class StockAdjustmentView(APIView):
+    """Apply an audited cycle-count or reconciliation adjustment to inventory."""
+
+    permission_classes = [
+        roles_or_auditor_readonly(RoleChoices.WAREHOUSE_MANAGER, RoleChoices.QC_OFFICER)
+    ]
+
+    def post(self, request: Request) -> Response:
+        serializer = StockAdjustmentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            tx = adjust_stock(
+                medicine=data["medicine"],
+                warehouse=data["warehouse"],
+                location=data.get("location"),
+                quantity_delta=data["quantity_delta"],
+                reason=data["reason"],
+                reference_number=data.get("reference_number", ""),
+                idempotency_key=data.get("idempotency_key") or None,
+                performed_by=request.user,
+            )
+        except StockOperationError as exc:
+            return Response(
+                {"success": False, "error": {"code": exc.code, "message": exc.message}},
+                status=exc.status_code,
+            )
+        return success_response(
+            data=StockTransactionSerializer(tx).data,
+            message="Inventory adjustment recorded.",
             status_code=status.HTTP_200_OK,
         )

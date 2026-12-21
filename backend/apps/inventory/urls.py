@@ -5,6 +5,7 @@ from rest_framework.routers import DefaultRouter
 
 from .views import (
     InventoryItemViewSet,
+    StockAdjustmentView,
     StockEntryView,
     StockRemovalView,
     StockTransferView,
@@ -23,5 +24,6 @@ urlpatterns = [
     path("inventory/stock-entry/", StockEntryView.as_view(), name="stock-entry"),
     path("inventory/stock-removal/", StockRemovalView.as_view(), name="stock-removal"),
     path("inventory/transfer/", StockTransferView.as_view(), name="stock-transfer"),
+    path("inventory/adjust/", StockAdjustmentView.as_view(), name="stock-adjust"),
     path("", include(router.urls)),
 ]

@@ -13,7 +13,7 @@ from apps.notifications.models import NotificationCategory, NotificationSeverity
 from apps.notifications.services import emit_notification
 from apps.orders.models import SalesOrder, SalesOrderStatus
 
-from .models import Invoice, InvoiceItem, InvoiceStatus, TaxRule
+from .models import DiscountRule, DiscountType, Invoice, InvoiceItem, InvoiceStatus, TaxRule
 
 
 @transaction.atomic
@@ -38,6 +38,68 @@ def apply_tax_to_invoice(invoice: Invoice, *, tax_rule: TaxRule) -> Invoice:
         Decimal("0.01")
     )
     locked.save(update_fields=["tax_rule", "tax_amount", "updated_at"])
+    locked.recalculate_totals()
+    return locked
+
+
+@transaction.atomic
+def apply_discount_to_invoice(invoice: Invoice, *, discount_rule: DiscountRule) -> Invoice:
+    """Validate and apply a DiscountRule to an unpaid invoice and re-compute tax/totals."""
+    locked = (
+        Invoice.objects.select_for_update().select_related("tax_rule").get(pk=invoice.pk)
+    )
+    if locked.status in (InvoiceStatus.PAID, InvoiceStatus.VOID):
+        raise StockOperationError(
+            f"Cannot apply discount to a '{locked.status}' invoice.",
+            code="invoice_locked",
+            status_code=409,
+        )
+    if not discount_rule.is_active:
+        raise StockOperationError(
+            f"Discount rule {discount_rule.code} is inactive.",
+            code="inactive_discount_rule",
+            status_code=409,
+        )
+    today = date.today()
+    if discount_rule.valid_from and today < discount_rule.valid_from:
+        raise StockOperationError(
+            "Discount code is not active yet.",
+            code="discount_not_active",
+            status_code=409,
+        )
+    if discount_rule.valid_until and today > discount_rule.valid_until:
+        raise StockOperationError(
+            "Discount code has expired.",
+            code="discount_expired",
+            status_code=409,
+        )
+    if locked.subtotal_amount < discount_rule.minimum_order_amount:
+        raise StockOperationError(
+            f"Subtotal (${locked.subtotal_amount}) is below minimum requirement "
+            f"(${discount_rule.minimum_order_amount}).",
+            code="minimum_order_not_met",
+            status_code=409,
+        )
+
+    if discount_rule.discount_type == DiscountType.PERCENTAGE:
+        discount = ((locked.subtotal_amount * discount_rule.value) / Decimal("100.00")).quantize(
+            Decimal("0.01")
+        )
+    else:
+        discount = discount_rule.value
+
+    if discount_rule.max_discount_amount is not None:
+        discount = min(discount, discount_rule.max_discount_amount)
+    discount = min(discount, locked.subtotal_amount)
+
+    locked.discount_rule = discount_rule
+    locked.discount_amount = discount.quantize(Decimal("0.01"))
+    if locked.tax_rule is not None and locked.tax_rule.is_active:
+        taxable_base = max(Decimal("0.00"), locked.subtotal_amount - locked.discount_amount)
+        locked.tax_amount = (
+            (taxable_base * locked.tax_rule.rate_percentage) / Decimal("100.00")
+        ).quantize(Decimal("0.01"))
+    locked.save(update_fields=["discount_rule", "discount_amount", "tax_amount", "updated_at"])
     locked.recalculate_totals()
     return locked
 

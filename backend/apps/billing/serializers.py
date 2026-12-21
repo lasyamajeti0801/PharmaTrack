@@ -8,7 +8,7 @@ from rest_framework import serializers
 from apps.core.validators import validate_clean_code, validate_no_html_tags
 from apps.orders.models import SalesOrder
 
-from .models import Invoice, InvoiceItem, TaxRule
+from .models import DiscountRule, Invoice, InvoiceItem, TaxRule
 
 
 class TaxRuleSerializer(serializers.ModelSerializer):
@@ -33,6 +33,43 @@ class TaxRuleSerializer(serializers.ModelSerializer):
 
     def validate_name(self, value: str) -> str:
         return validate_no_html_tags(value)
+
+
+class DiscountRuleSerializer(serializers.ModelSerializer):
+    """Serializer for promotional and contract invoice discount rules."""
+
+    class Meta:
+        model = DiscountRule
+        fields = (
+            "id",
+            "code",
+            "name",
+            "discount_type",
+            "value",
+            "minimum_order_amount",
+            "max_discount_amount",
+            "valid_from",
+            "valid_until",
+            "is_active",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = ("id", "created_at", "updated_at")
+
+    def validate_code(self, value: str) -> str:
+        return validate_clean_code(value, "code").upper()
+
+    def validate_name(self, value: str) -> str:
+        return validate_no_html_tags(value)
+
+    def validate(self, attrs: dict) -> dict:
+        if (
+            attrs.get("discount_type") == "percentage"
+            and attrs.get("value") is not None
+            and attrs["value"] > 100
+        ):
+            raise serializers.ValidationError({"value": "Percentage discount cannot exceed 100%."})
+        return attrs
 
 
 class InvoiceItemSerializer(serializers.ModelSerializer):
@@ -65,6 +102,9 @@ class InvoiceSerializer(serializers.ModelSerializer):
         source="sales_order.order_number", read_only=True, default=""
     )
     tax_rule_code = serializers.CharField(source="tax_rule.code", read_only=True, default="")
+    discount_rule_code = serializers.CharField(
+        source="discount_rule.code", read_only=True, default=""
+    )
     balance_due = serializers.DecimalField(max_digits=14, decimal_places=2, read_only=True)
 
     class Meta:
@@ -79,6 +119,8 @@ class InvoiceSerializer(serializers.ModelSerializer):
             "customer_name",
             "tax_rule",
             "tax_rule_code",
+            "discount_rule",
+            "discount_rule_code",
             "issue_date",
             "due_date",
             "status",

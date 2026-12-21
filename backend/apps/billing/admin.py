@@ -2,13 +2,20 @@
 
 from django.contrib import admin
 
-from .models import Invoice, InvoiceItem, TaxRule
+from .models import DiscountRule, Invoice, InvoiceItem, TaxRule
 
 
 @admin.register(TaxRule)
 class TaxRuleAdmin(admin.ModelAdmin):
     list_display = ("code", "name", "rate_percentage", "region", "is_active")
     list_filter = ("is_active", "region")
+    search_fields = ("code", "name")
+
+
+@admin.register(DiscountRule)
+class DiscountRuleAdmin(admin.ModelAdmin):
+    list_display = ("code", "name", "discount_type", "value", "minimum_order_amount", "is_active")
+    list_filter = ("discount_type", "is_active")
     search_fields = ("code", "name")
 
 

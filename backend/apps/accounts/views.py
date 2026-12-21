@@ -7,10 +7,12 @@ from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import (
     TokenObtainPairView,
     TokenRefreshView,
@@ -22,6 +24,7 @@ from apps.core.responses import success_response
 from .models import User
 from .serializers import (
     ActivateAccountSerializer,
+    LogoutSerializer,
     PharmaTrackTokenObtainPairSerializer,
     RegisterSerializer,
     UserSummarySerializer,
@@ -129,3 +132,32 @@ class ActivateAccountView(APIView):
             data={"user": UserSummarySerializer(user).data},
             message="Account activated successfully.",
         )
+
+
+@extend_schema(tags=["Authentication"], request=LogoutSerializer)
+class LogoutView(APIView):
+    """Revoke refresh token on explicit user logout."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request: Request) -> Response:
+        serializer = LogoutSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        refresh_token = serializer.validated_data["refresh"]
+
+        try:
+            token = RefreshToken(refresh_token)
+            token.blacklist()
+        except TokenError:
+            return Response(
+                {
+                    "success": False,
+                    "error": {
+                        "code": "invalid_token",
+                        "message": "Refresh token is invalid or already revoked.",
+                    },
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return success_response(message="Logged out successfully.")

@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 
+import { AuthProvider } from '@/contexts/AuthContext';
 import { ThemeProvider } from '@/contexts/ThemeContext';
 
 import { AppLayout } from './AppLayout';
@@ -8,11 +10,15 @@ import { AppLayout } from './AppLayout';
 describe('AppLayout', () => {
   it('renders title, footer disclaimer, and toggles dark mode', () => {
     render(
-      <ThemeProvider>
-        <AppLayout pageTitle="Inventory Dashboard">
-          <div>Main Content</div>
-        </AppLayout>
-      </ThemeProvider>,
+      <AuthProvider>
+        <ThemeProvider>
+          <MemoryRouter>
+            <AppLayout pageTitle="Inventory Dashboard">
+              <div>Main Content</div>
+            </AppLayout>
+          </MemoryRouter>
+        </ThemeProvider>
+      </AuthProvider>,
     );
 
     expect(screen.getByText('Inventory Dashboard')).toBeInTheDocument();
@@ -25,11 +31,15 @@ describe('AppLayout', () => {
 
   it('toggles sidebar collapse state', () => {
     render(
-      <ThemeProvider>
-        <AppLayout pageTitle="Overview">
-          <div>Body</div>
-        </AppLayout>
-      </ThemeProvider>,
+      <AuthProvider>
+        <ThemeProvider>
+          <MemoryRouter>
+            <AppLayout pageTitle="Overview">
+              <div>Body</div>
+            </AppLayout>
+          </MemoryRouter>
+        </ThemeProvider>
+      </AuthProvider>,
     );
 
     const collapseBtn = screen.getByRole('button', { name: /collapse sidebar/i });

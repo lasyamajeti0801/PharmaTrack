@@ -16,7 +16,7 @@
 | 011 | Phase 2 | Implement custom user model | `feature/011-custom-user-model` | #11 | Done |
 | 012 | Phase 2 | Develop JWT authentication | `feature/012-jwt-authentication` | #12 | Done |
 | 013 | Phase 2 | Implement user registration and account activation | `feature/013-registration-activation` | #13 | Done |
-| 014 | Phase 2 | Develop secure login and logout | `feature/014-login-logout` | - | Pending |
+| 014 | Phase 2 | Develop secure login and logout | `feature/014-login-logout` | #14 | Done |
 | 015 | Phase 2 | Implement role-based access control | `feature/015-rbac` | - | Pending |
 | 016 | Phase 2 | Develop password reset functionality | `feature/016-password-reset` | - | Pending |
 | 017 | Phase 2 | Implement user profile management | `feature/017-user-profile` | - | Pending |

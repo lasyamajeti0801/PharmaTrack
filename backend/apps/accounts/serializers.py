@@ -97,3 +97,9 @@ class ActivateAccountSerializer(serializers.Serializer):
 
     uid = serializers.CharField()
     token = serializers.CharField()
+
+
+class LogoutSerializer(serializers.Serializer):
+    """Validate refresh token to revoke on logout."""
+
+    refresh = serializers.CharField()

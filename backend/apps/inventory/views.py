@@ -151,6 +151,15 @@ class InventoryItemViewSet(viewsets.ReadOnlyModelViewSet):
             }
         )
 
+    @action(detail=False, methods=["get"])
+    def low_stock(self, request: Request) -> Response:
+        low_items = self.get_queryset().filter(quantity_on_hand__lte=F("reorder_threshold"))
+        serializer = InventoryItemSerializer(low_items, many=True)
+        return success_response(
+            data={"count": low_items.count(), "items": serializer.data},
+            message="Low-stock inventory items retrieved.",
+        )
+
 
 @extend_schema(tags=["Inventory"], request=StockEntrySerializer)
 class StockEntryView(APIView):

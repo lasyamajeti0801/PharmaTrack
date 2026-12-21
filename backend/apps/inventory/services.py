@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from django.db import transaction
 
-from apps.accounts.models import User
+from apps.accounts.models import RoleChoices, User
+from apps.notifications.models import NotificationCategory, NotificationSeverity
+from apps.notifications.services import emit_notification
 from apps.products.models import Medicine
 
 from .models import (
@@ -46,6 +48,34 @@ def _check_idempotency(idempotency_key: str | None) -> None:
             "Duplicate inventory transaction rejected.",
             code="duplicate_transaction",
             status_code=409,
+        )
+
+
+def evaluate_low_stock_alert(item: InventoryItem) -> None:
+    """Emit a low-stock notification when balance falls at or below reorder threshold."""
+    if item.quantity_on_hand <= item.reorder_threshold:
+        severity = (
+            NotificationSeverity.CRITICAL
+            if item.quantity_on_hand == 0
+            else NotificationSeverity.WARNING
+        )
+        emit_notification(
+            title=f"Low stock alert: {item.medicine.brand_name} ({item.medicine.sku})",
+            message=(
+                f"Warehouse {item.warehouse.code} has {item.quantity_on_hand} units remaining "
+                f"(threshold: {item.reorder_threshold})."
+            ),
+            category=NotificationCategory.LOW_STOCK,
+            severity=severity,
+            target_role=RoleChoices.WAREHOUSE_MANAGER,
+            reference_key=f"low_stock:{item.id}",
+            metadata={
+                "inventory_item_id": str(item.id),
+                "medicine_sku": item.medicine.sku,
+                "warehouse_code": item.warehouse.code,
+                "quantity_on_hand": item.quantity_on_hand,
+                "reorder_threshold": item.reorder_threshold,
+            },
         )
 
 
@@ -148,6 +178,7 @@ def record_stock_removal(
 
     item.quantity_on_hand -= quantity
     item.save(update_fields=["quantity_on_hand", "updated_at"])
+    evaluate_low_stock_alert(item)
 
     return StockTransaction.objects.create(
         inventory_item=item,
@@ -235,6 +266,7 @@ def transfer_stock(
 
     source_item.quantity_on_hand -= quantity
     source_item.save(update_fields=["quantity_on_hand", "updated_at"])
+    evaluate_low_stock_alert(source_item)
 
     dest_item.quantity_on_hand += quantity
     dest_item.save(update_fields=["quantity_on_hand", "updated_at"])

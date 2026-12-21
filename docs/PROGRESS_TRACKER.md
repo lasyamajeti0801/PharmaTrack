@@ -60,7 +60,7 @@
 | 055 | Phase 6 | Develop purchase order generation | `feature/055-purchase-orders` | #55 | Done |
 | 056 | Phase 6 | Implement purchase approval workflows | `feature/056-purchase-approvals` | #56 | Done |
 | 057 | Phase 6 | Develop goods receipt management | `feature/057-goods-receipt` | #57 | Done |
-| 058 | Phase 6 | Implement supplier payment tracking | `feature/058-supplier-payments` | - | Pending |
+| 058 | Phase 6 | Implement supplier payment tracking | `feature/058-supplier-payments` | #58 | Done |
 | 059 | Phase 6 | Develop supplier performance analytics | `feature/059-supplier-analytics` | - | Pending |
 | 060 | Phase 6 | Implement procurement reports | `feature/060-procurement-reports` | - | Pending |
 | 061 | Phase 7 | Implement pharmacy customer management | `feature/061-customer-management` | - | Pending |

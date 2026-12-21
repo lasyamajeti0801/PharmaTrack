@@ -22,6 +22,8 @@ from .models import (
     PurchaseOrder,
     PurchaseOrderItem,
     PurchaseOrderStatus,
+    SupplierPayment,
+    SupplierPaymentStatus,
 )
 
 HIGH_VALUE_PO_THRESHOLD = Decimal("5000.00")
@@ -221,3 +223,59 @@ def receive_goods(
         po.supplier.save(update_fields=["reliability_score", "updated_at"])
 
     return receipt
+
+
+@transaction.atomic
+def record_supplier_payment(
+    *,
+    payment_reference: str,
+    purchase_order: PurchaseOrder,
+    amount: Decimal,
+    payment_method: str,
+    notes: str = "",
+    performed_by: User | None = None,
+) -> SupplierPayment:
+    """Record a supplier disbursement while enforcing PO balance limits."""
+    if amount <= Decimal("0.00"):
+        raise StockOperationError(
+            "Payment amount must be greater than zero.",
+            code="invalid_payment_amount",
+        )
+
+    po = (
+        PurchaseOrder.objects.select_for_update()
+        .select_related("supplier")
+        .get(pk=purchase_order.pk)
+    )
+    if po.status in (PurchaseOrderStatus.DRAFT, PurchaseOrderStatus.CANCELLED):
+        raise StockOperationError(
+            f"Cannot record supplier payment for a '{po.status}' Purchase Order.",
+            code="invalid_po_state",
+            status_code=409,
+        )
+
+    already_paid = sum(
+        (
+            p.amount
+            for p in po.payments.filter(status=SupplierPaymentStatus.COMPLETED)
+        ),
+        Decimal("0.00"),
+    )
+    outstanding = po.total_amount - already_paid
+    if amount > outstanding:
+        raise StockOperationError(
+            f"Payment (${amount}) exceeds outstanding PO balance (${outstanding}).",
+            code="overpayment_rejected",
+            status_code=409,
+        )
+
+    return SupplierPayment.objects.create(
+        payment_reference=payment_reference.strip().upper(),
+        purchase_order=po,
+        supplier=po.supplier,
+        amount=amount,
+        payment_method=payment_method,
+        status=SupplierPaymentStatus.COMPLETED,
+        recorded_by=performed_by,
+        notes=notes,
+    )

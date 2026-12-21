@@ -14,6 +14,7 @@ from apps.accounts.models import RoleChoices
 from apps.accounts.permissions import roles_or_auditor_readonly
 from apps.core.responses import success_response
 
+from .filters import MedicineFilter
 from .models import DosageForm, Manufacturer, Medicine, MedicineCategory
 from .serializers import (
     DosageFormSerializer,
@@ -80,6 +81,17 @@ class MedicineViewSet(viewsets.ModelViewSet):
         .order_by("brand_name", "generic_name")
     )
     serializer_class = MedicineSerializer
+    filterset_class = MedicineFilter
+    search_fields = [
+        "sku",
+        "ndc_code",
+        "barcode",
+        "generic_name",
+        "brand_name",
+        "strength",
+        "category__name",
+        "manufacturer__name",
+    ]
     ordering_fields = ["brand_name", "generic_name", "unit_price", "created_at"]
 
     def get_permissions(self):

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Package, Plus, ThermometerSnowflake } from 'lucide-react';
+import { Package, Plus, Search, ThermometerSnowflake } from 'lucide-react';
 import React, { useState } from 'react';
 
 import { EmptyState } from '@/components/common/EmptyState';
@@ -12,6 +12,9 @@ import { productsService } from '@/services/productsService';
 export function MedicinesPage() {
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
+  const [search, setSearch] = useState('');
+  const [storageFilter, setStorageFilter] = useState('');
+  const [coldChainOnly, setColdChainOnly] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [sku, setSku] = useState('');
   const [brandName, setBrandName] = useState('');
@@ -20,8 +23,14 @@ export function MedicinesPage() {
   const [unitPrice, setUnitPrice] = useState('10.00');
 
   const medicinesQuery = useQuery({
-    queryKey: ['medicines', page],
-    queryFn: () => productsService.listMedicines({ page }),
+    queryKey: ['medicines', page, search, storageFilter, coldChainOnly],
+    queryFn: () =>
+      productsService.listMedicines({
+        page,
+        search: search || undefined,
+        storage_condition: storageFilter || undefined,
+        cold_chain_required: coldChainOnly ? true : undefined,
+      }),
     retry: false,
   });
 
@@ -120,14 +129,58 @@ export function MedicinesPage() {
       )}
 
       <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Package className="h-5 w-5 text-teal" />
-            Medicines Catalog
-          </CardTitle>
-          <CardDescription>
-            Active pharmaceutical products, formulations, and storage profiles.
-          </CardDescription>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <Package className="h-5 w-5 text-teal" />
+              Medicines Catalog
+            </CardTitle>
+            <CardDescription>
+              Active pharmaceutical products, formulations, and storage profiles.
+            </CardDescription>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative">
+              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="Search SKU or name..."
+                aria-label="Search medicines"
+                className="h-9 rounded-md border bg-background pl-8 pr-3 text-sm"
+              />
+            </div>
+            <select
+              value={storageFilter}
+              onChange={(e) => {
+                setStorageFilter(e.target.value);
+                setPage(1);
+              }}
+              aria-label="Filter by storage condition"
+              className="h-9 rounded-md border bg-background px-2 text-sm"
+            >
+              <option value="">All Storage</option>
+              <option value="ambient">Ambient</option>
+              <option value="cool">Cool</option>
+              <option value="refrigerated">Refrigerated</option>
+              <option value="frozen">Frozen</option>
+            </select>
+            <label className="flex items-center gap-1.5 text-xs font-medium">
+              <input
+                type="checkbox"
+                checked={coldChainOnly}
+                onChange={(e) => {
+                  setColdChainOnly(e.target.checked);
+                  setPage(1);
+                }}
+              />
+              Cold Chain Only
+            </label>
+          </div>
         </CardHeader>
         <CardContent>
           {medicinesQuery.isLoading ? (

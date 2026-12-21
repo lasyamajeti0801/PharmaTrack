@@ -3,6 +3,7 @@ import { Route, Routes } from 'react-router-dom';
 import { AdminUsersPage } from '@/pages/AdminUsersPage';
 import { AuditLogsPage } from '@/pages/AuditLogsPage';
 import { DashboardPage } from '@/pages/DashboardPage';
+import { InventoryPage } from '@/pages/InventoryPage';
 import { LoginPage } from '@/pages/LoginPage';
 import { MedicinesPage } from '@/pages/MedicinesPage';
 import { ModuleWorkspacePage, NotFoundPage } from '@/pages/ModuleWorkspacePage';
@@ -28,16 +29,7 @@ export function AppRoutes() {
         }
       />
       <Route path="/medicines" element={<MedicinesPage />} />
-      <Route
-        path="/inventory"
-        element={
-          <ModuleWorkspacePage
-            title="Real-Time Inventory"
-            description="Stock levels, entries, removals, adjustments, and warehouse transfers."
-            endpointPath="/api/v1/inventory/"
-          />
-        }
-      />
+      <Route path="/inventory" element={<InventoryPage />} />
       <Route path="/warehouses" element={<WarehousesPage />} />
       <Route
         path="/batches"

@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+from django.db import transaction
 from rest_framework import serializers
 
 from apps.core.validators import validate_clean_code, validate_no_html_tags
 
-from .models import PharmacyCustomer
+from .models import PharmacyCustomer, SalesOrder, SalesOrderItem
 
 
 class PharmacyCustomerSerializer(serializers.ModelSerializer):
@@ -47,3 +48,115 @@ class PharmacyCustomerSerializer(serializers.ModelSerializer):
 
     def validate_contact_person(self, value: str) -> str:
         return validate_no_html_tags(value)
+
+
+class SalesOrderItemSerializer(serializers.ModelSerializer):
+    """Line item serializer for pharmaceutical sales orders."""
+
+    medicine_sku = serializers.CharField(source="medicine.sku", read_only=True)
+    medicine_name = serializers.CharField(source="medicine.brand_name", read_only=True)
+    unit_price = serializers.DecimalField(
+        max_digits=12, decimal_places=2, required=False, allow_null=True
+    )
+    line_total = serializers.DecimalField(max_digits=14, decimal_places=2, read_only=True)
+
+    class Meta:
+        model = SalesOrderItem
+        fields = (
+            "id",
+            "medicine",
+            "medicine_sku",
+            "medicine_name",
+            "quantity_ordered",
+            "quantity_reserved",
+            "unit_price",
+            "line_total",
+        )
+        read_only_fields = ("id", "quantity_reserved", "line_total")
+
+    def validate_quantity_ordered(self, value: int) -> int:
+        if value <= 0:
+            raise serializers.ValidationError("Quantity ordered must be positive.")
+        return value
+
+
+class SalesOrderSerializer(serializers.ModelSerializer):
+    """Nested SalesOrder serializer enforcing verified customers and line integrity."""
+
+    items = SalesOrderItemSerializer(many=True)
+    customer_code = serializers.CharField(source="customer.code", read_only=True)
+    customer_name = serializers.CharField(source="customer.name", read_only=True)
+    warehouse_code = serializers.CharField(source="warehouse.code", read_only=True)
+
+    class Meta:
+        model = SalesOrder
+        fields = (
+            "id",
+            "order_number",
+            "customer",
+            "customer_code",
+            "customer_name",
+            "warehouse",
+            "warehouse_code",
+            "status",
+            "requested_delivery_date",
+            "total_amount",
+            "created_by",
+            "approved_by",
+            "notes",
+            "items",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = (
+            "id",
+            "status",
+            "total_amount",
+            "created_by",
+            "approved_by",
+            "created_at",
+            "updated_at",
+        )
+
+    def validate_order_number(self, value: str) -> str:
+        return validate_clean_code(value, "order_number").upper()
+
+    def validate_notes(self, value: str) -> str:
+        return validate_no_html_tags(value)
+
+    def validate_customer(self, customer: PharmacyCustomer) -> PharmacyCustomer:
+        if not customer.is_active or not customer.is_verified:
+            raise serializers.ValidationError(
+                "Sales orders require an active, license-verified pharmacy customer."
+            )
+        return customer
+
+    def validate_items(self, items: list[dict]) -> list[dict]:
+        if not items:
+            raise serializers.ValidationError("At least one sales order line item is required.")
+        seen: set = set()
+        for item in items:
+            med = item["medicine"]
+            if not med.is_active:
+                raise serializers.ValidationError(
+                    f"Medicine {med.sku} is inactive and cannot be ordered."
+                )
+            if med.id in seen:
+                raise serializers.ValidationError("Duplicate medicine in sales order items.")
+            seen.add(med.id)
+        return items
+
+    @transaction.atomic
+    def create(self, validated_data: dict) -> SalesOrder:
+        items_data = validated_data.pop("items")
+        order = SalesOrder.objects.create(**validated_data)
+        for item_data in items_data:
+            unit_price = item_data.get("unit_price") or item_data["medicine"].unit_price
+            SalesOrderItem.objects.create(
+                sales_order=order,
+                medicine=item_data["medicine"],
+                quantity_ordered=item_data["quantity_ordered"],
+                unit_price=unit_price,
+            )
+        order.recalculate_total()
+        return order

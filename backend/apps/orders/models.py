@@ -4,10 +4,14 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
 
 from apps.core.models import UUIDTimeStampedModel
+from apps.inventory.models import Warehouse
+from apps.products.models import Medicine
 
 
 class CustomerType(models.TextChoices):
@@ -55,3 +59,117 @@ class PharmacyCustomer(UUIDTimeStampedModel):
 
     def __str__(self) -> str:
         return f"{self.code} - {self.name}"
+
+
+class SalesOrderStatus(models.TextChoices):
+    """Lifecycle states of an institutional pharmaceutical sales order."""
+
+    DRAFT = "draft", "Draft"
+    SUBMITTED = "submitted", "Submitted"
+    APPROVED = "approved", "Approved"
+    RESERVED = "reserved", "Stock Reserved"
+    SHIPPED = "shipped", "Shipped"
+    DELIVERED = "delivered", "Delivered"
+    CANCELLED = "cancelled", "Cancelled"
+    RETURNED = "returned", "Returned"
+
+
+class SalesOrder(UUIDTimeStampedModel):
+    """Sales distribution order placed by a verified institutional pharmacy customer."""
+
+    order_number = models.CharField(max_length=64, unique=True, db_index=True)
+    customer = models.ForeignKey(
+        PharmacyCustomer,
+        on_delete=models.PROTECT,
+        related_name="sales_orders",
+    )
+    warehouse = models.ForeignKey(
+        Warehouse,
+        on_delete=models.PROTECT,
+        related_name="sales_orders",
+    )
+    status = models.CharField(
+        max_length=24,
+        choices=SalesOrderStatus.choices,
+        default=SalesOrderStatus.DRAFT,
+        db_index=True,
+    )
+    requested_delivery_date = models.DateField(null=True, blank=True)
+    total_amount = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal("0.00"))
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="created_sales_orders",
+    )
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="approved_sales_orders",
+    )
+    notes = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["customer", "status"]),
+            models.Index(fields=["warehouse", "status"]),
+        ]
+
+    def recalculate_total(self) -> Decimal:
+        """Compute and persist total sales amount across line items."""
+        total = sum((item.line_total for item in self.items.all()), Decimal("0.00"))
+        self.total_amount = total
+        self.save(update_fields=["total_amount", "updated_at"])
+        return total
+
+    def __str__(self) -> str:
+        return f"{self.order_number} -> {self.customer.code} ({self.status})"
+
+
+class SalesOrderItem(UUIDTimeStampedModel):
+    """Line item inside a pharmaceutical SalesOrder."""
+
+    sales_order = models.ForeignKey(
+        SalesOrder,
+        on_delete=models.CASCADE,
+        related_name="items",
+    )
+    medicine = models.ForeignKey(
+        Medicine,
+        on_delete=models.PROTECT,
+        related_name="sales_order_items",
+    )
+    quantity_ordered = models.PositiveIntegerField()
+    quantity_reserved = models.PositiveIntegerField(default=0)
+    unit_price = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["sales_order", "medicine"],
+                name="uq_sales_order_medicine_line",
+            ),
+        ]
+
+    @property
+    def line_total(self) -> Decimal:
+        return self.unit_price * self.quantity_ordered
+
+    def clean(self) -> None:
+        if self.quantity_ordered < 1:
+            raise ValidationError({"quantity_ordered": "Ordered quantity must be at least 1."})
+
+    def save(self, *args: object, **kwargs: object) -> None:
+        self.full_clean()
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
+        return f"{self.sales_order.order_number}: {self.medicine.sku} x {self.quantity_ordered}"

@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 from apps.core.models import UUIDTimeStampedModel
+from apps.inventory.models import Warehouse
 from apps.products.models import Medicine
 
 
@@ -90,3 +92,105 @@ class SupplierMedicine(UUIDTimeStampedModel):
 
     def __str__(self) -> str:
         return f"{self.supplier.code} -> {self.medicine.sku} (${self.unit_cost})"
+
+
+class RequisitionStatus(models.TextChoices):
+    """Lifecycle status of an internal purchase requisition."""
+
+    DRAFT = "draft", "Draft"
+    SUBMITTED = "submitted", "Submitted"
+    APPROVED = "approved", "Approved"
+    REJECTED = "rejected", "Rejected"
+    CONVERTED = "converted", "Converted to PO"
+
+
+class PurchaseRequisition(UUIDTimeStampedModel):
+    """Internal stock replenishment request prior to formal Purchase Order issuance."""
+
+    requisition_number = models.CharField(max_length=64, unique=True, db_index=True)
+    warehouse = models.ForeignKey(
+        Warehouse,
+        on_delete=models.PROTECT,
+        related_name="purchase_requisitions",
+    )
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="purchase_requisitions",
+    )
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="approved_requisitions",
+    )
+    status = models.CharField(
+        max_length=24,
+        choices=RequisitionStatus.choices,
+        default=RequisitionStatus.DRAFT,
+        db_index=True,
+    )
+    needed_by = models.DateField(null=True, blank=True)
+    justification = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    @property
+    def total_estimated_cost(self) -> Decimal:
+        """Sum estimated cost across requisition line items."""
+        return sum((item.estimated_subtotal for item in self.items.all()), Decimal("0.00"))
+
+    def __str__(self) -> str:
+        return f"{self.requisition_number} ({self.status})"
+
+
+class PurchaseRequisitionItem(UUIDTimeStampedModel):
+    """Line item inside a PurchaseRequisition."""
+
+    requisition = models.ForeignKey(
+        PurchaseRequisition,
+        on_delete=models.CASCADE,
+        related_name="items",
+    )
+    medicine = models.ForeignKey(
+        Medicine,
+        on_delete=models.PROTECT,
+        related_name="requisition_items",
+    )
+    quantity_requested = models.PositiveIntegerField()
+    estimated_unit_cost = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
+    notes = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["requisition", "medicine"],
+                name="uq_requisition_medicine_line",
+            ),
+        ]
+
+    @property
+    def estimated_subtotal(self) -> Decimal:
+        return self.estimated_unit_cost * self.quantity_requested
+
+    def clean(self) -> None:
+        if self.quantity_requested < 1:
+            raise ValidationError({"quantity_requested": "Quantity must be at least 1."})
+
+    def save(self, *args: object, **kwargs: object) -> None:
+        self.full_clean()
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
+        return (
+            f"{self.requisition.requisition_number}: "
+            f"{self.medicine.sku} x {self.quantity_requested}"
+        )

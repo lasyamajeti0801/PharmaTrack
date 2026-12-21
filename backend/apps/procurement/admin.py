@@ -2,7 +2,7 @@
 
 from django.contrib import admin
 
-from .models import Supplier, SupplierMedicine
+from .models import PurchaseRequisition, PurchaseRequisitionItem, Supplier, SupplierMedicine
 
 
 @admin.register(Supplier)
@@ -25,3 +25,16 @@ class SupplierMedicineAdmin(admin.ModelAdmin):
     list_display = ("supplier", "medicine", "unit_cost", "minimum_order_quantity", "is_preferred")
     list_filter = ("is_preferred",)
     search_fields = ("supplier__code", "medicine__sku")
+
+
+class PurchaseRequisitionItemInline(admin.TabularInline):
+    model = PurchaseRequisitionItem
+    extra = 0
+
+
+@admin.register(PurchaseRequisition)
+class PurchaseRequisitionAdmin(admin.ModelAdmin):
+    list_display = ("requisition_number", "warehouse", "status", "needed_by", "created_at")
+    list_filter = ("status", "warehouse")
+    search_fields = ("requisition_number",)
+    inlines = [PurchaseRequisitionItemInline]

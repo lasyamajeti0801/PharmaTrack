@@ -3,6 +3,8 @@
 from django.contrib import admin
 
 from .models import (
+    GoodsReceipt,
+    GoodsReceiptItem,
     PurchaseOrder,
     PurchaseOrderItem,
     PurchaseRequisition,
@@ -58,3 +60,16 @@ class PurchaseOrderAdmin(admin.ModelAdmin):
     list_filter = ("status", "warehouse", "supplier")
     search_fields = ("po_number", "supplier__code")
     inlines = [PurchaseOrderItemInline]
+
+
+class GoodsReceiptItemInline(admin.TabularInline):
+    model = GoodsReceiptItem
+    extra = 0
+
+
+@admin.register(GoodsReceipt)
+class GoodsReceiptAdmin(admin.ModelAdmin):
+    list_display = ("receipt_number", "purchase_order", "warehouse", "status", "received_date")
+    list_filter = ("status", "warehouse")
+    search_fields = ("receipt_number", "purchase_order__po_number")
+    inlines = [GoodsReceiptItemInline]

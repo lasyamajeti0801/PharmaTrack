@@ -13,7 +13,33 @@ from apps.notifications.models import NotificationCategory, NotificationSeverity
 from apps.notifications.services import emit_notification
 from apps.orders.models import SalesOrder, SalesOrderStatus
 
-from .models import Invoice, InvoiceItem, InvoiceStatus
+from .models import Invoice, InvoiceItem, InvoiceStatus, TaxRule
+
+
+@transaction.atomic
+def apply_tax_to_invoice(invoice: Invoice, *, tax_rule: TaxRule) -> Invoice:
+    """Calculate and apply a configurable TaxRule rate onto net invoice amount."""
+    locked = Invoice.objects.select_for_update().get(pk=invoice.pk)
+    if locked.status in (InvoiceStatus.PAID, InvoiceStatus.VOID):
+        raise StockOperationError(
+            f"Cannot modify tax on a '{locked.status}' invoice.",
+            code="invoice_locked",
+            status_code=409,
+        )
+    if not tax_rule.is_active:
+        raise StockOperationError(
+            f"Tax rule {tax_rule.code} is inactive.",
+            code="inactive_tax_rule",
+            status_code=409,
+        )
+    taxable_base = max(Decimal("0.00"), locked.subtotal_amount - locked.discount_amount)
+    locked.tax_rule = tax_rule
+    locked.tax_amount = ((taxable_base * tax_rule.rate_percentage) / Decimal("100.00")).quantize(
+        Decimal("0.01")
+    )
+    locked.save(update_fields=["tax_rule", "tax_amount", "updated_at"])
+    locked.recalculate_totals()
+    return locked
 
 
 @transaction.atomic
@@ -23,6 +49,7 @@ def generate_invoice_from_order(
     invoice_number: str | None = None,
     issue_date: date | None = None,
     due_date: date | None = None,
+    tax_rule: TaxRule | None = None,
     notes: str = "",
 ) -> Invoice:
     """Automatically generate an itemized Invoice from an approved or fulfilled SalesOrder."""
@@ -67,6 +94,8 @@ def generate_invoice_from_order(
             unit_price=line.unit_price,
         )
     invoice.recalculate_totals()
+    if tax_rule is not None:
+        invoice = apply_tax_to_invoice(invoice, tax_rule=tax_rule)
 
     emit_notification(
         title=f"Invoice generated: {invoice.invoice_number}",

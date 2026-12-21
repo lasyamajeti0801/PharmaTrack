@@ -36,6 +36,7 @@ from .services import (
     approve_sales_order,
     assign_distributor_to_shipment,
     cancel_sales_order,
+    compute_distribution_analytics,
     create_shipment,
     process_order_return,
     record_proof_of_delivery,
@@ -214,6 +215,10 @@ class SalesOrderViewSet(viewsets.ModelViewSet):
             data=self.get_serializer(order).data,
             message=f"Sales order {order.order_number} cancelled.",
         )
+
+    @action(detail=False, methods=["get"])
+    def analytics(self, request: Request) -> Response:
+        return success_response(data=compute_distribution_analytics())
 
 
 @extend_schema(tags=["Shipments"])

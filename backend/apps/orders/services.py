@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 from datetime import date
 from decimal import Decimal
+from typing import Any
 
 from django.db import transaction
 from django.utils import timezone
@@ -677,3 +678,54 @@ def record_proof_of_delivery(
         recorded_by=performed_by,
     )
     return pod
+
+
+def compute_distribution_analytics() -> dict[str, Any]:
+    """Aggregate sales order pipeline, shipment SLA, cold-chain, and return KPIs."""
+    orders = list(SalesOrder.objects.all())
+    shipments = list(Shipment.objects.select_related("sales_order").all())
+    returns_count = OrderReturn.objects.count()
+
+    order_status_counts: dict[str, int] = {}
+    total_order_value = Decimal("0.00")
+    for so in orders:
+        order_status_counts[so.status] = order_status_counts.get(so.status, 0) + 1
+        if so.status != SalesOrderStatus.CANCELLED:
+            total_order_value += so.total_amount
+
+    shipment_status_counts: dict[str, int] = {}
+    cold_chain_shipments = 0
+    on_time_deliveries = 0
+    delivered_with_eta = 0
+    for shp in shipments:
+        shipment_status_counts[shp.status] = shipment_status_counts.get(shp.status, 0) + 1
+        if shp.cold_chain_container:
+            cold_chain_shipments += 1
+        if shp.status == ShipmentStatus.DELIVERED and shp.estimated_arrival and shp.delivered_at:
+            delivered_with_eta += 1
+            if shp.delivered_at.date() <= shp.estimated_arrival:
+                on_time_deliveries += 1
+
+    delivered_total = shipment_status_counts.get(ShipmentStatus.DELIVERED, 0)
+    in_transit_total = (
+        shipment_status_counts.get(ShipmentStatus.IN_TRANSIT, 0)
+        + shipment_status_counts.get(ShipmentStatus.OUT_FOR_DELIVERY, 0)
+    )
+    on_time_rate = (
+        round((on_time_deliveries / delivered_with_eta) * 100.0, 2)
+        if delivered_with_eta > 0
+        else 100.0
+    )
+
+    return {
+        "total_orders": len(orders),
+        "total_order_value": f"{total_order_value:.2f}",
+        "order_status_breakdown": order_status_counts,
+        "total_shipments": len(shipments),
+        "in_transit_shipments": in_transit_total,
+        "delivered_shipments": delivered_total,
+        "cold_chain_shipments": cold_chain_shipments,
+        "shipment_status_breakdown": shipment_status_counts,
+        "on_time_delivery_rate_pct": on_time_rate,
+        "returns_count": returns_count,
+    }

@@ -54,7 +54,7 @@
 | 049 | Phase 5 | Implement damaged stock reporting | `feature/049-damaged-stock` | #49 | Done |
 | 050 | Phase 5 | Create batch traceability dashboard | `feature/050-batch-traceability-dashboard` | #50 | Done |
 | 051 | Phase 6 | Create supplier database models | `feature/051-supplier-models` | #51 | Done |
-| 052 | Phase 6 | Implement supplier registration | `feature/052-supplier-registration` | - | Pending |
+| 052 | Phase 6 | Implement supplier registration | `feature/052-supplier-registration` | #52 | Done |
 | 053 | Phase 6 | Develop supplier management dashboard | `feature/053-supplier-dashboard` | - | Pending |
 | 054 | Phase 6 | Implement purchase requisitions | `feature/054-purchase-requisitions` | - | Pending |
 | 055 | Phase 6 | Develop purchase order generation | `feature/055-purchase-orders` | - | Pending |

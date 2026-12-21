@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import csv
+import io
+
 from django.db.models import Count, F, ProtectedError, Sum
+from django.http import HttpResponse
 from drf_spectacular.utils import extend_schema
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -15,7 +19,8 @@ from apps.accounts.models import RoleChoices
 from apps.accounts.permissions import roles_or_auditor_readonly
 from apps.core.responses import success_response
 
-from .models import InventoryItem, Warehouse, WarehouseLocation
+from .filters import StockTransactionFilter
+from .models import InventoryItem, StockTransaction, Warehouse, WarehouseLocation
 from .serializers import (
     InventoryItemSerializer,
     StockAdjustmentSerializer,
@@ -304,3 +309,59 @@ class StockAdjustmentView(APIView):
             message="Inventory adjustment recorded.",
             status_code=status.HTTP_200_OK,
         )
+
+
+@extend_schema(tags=["Inventory History"])
+class StockTransactionViewSet(viewsets.ReadOnlyModelViewSet):
+    """Immutable inventory transaction ledger with filtering and CSV export."""
+
+    queryset = (
+        StockTransaction.objects.select_related("medicine", "warehouse", "performed_by")
+        .all()
+        .order_by("-created_at")
+    )
+    serializer_class = StockTransactionSerializer
+    permission_classes = [
+        roles_or_auditor_readonly(
+            RoleChoices.WAREHOUSE_MANAGER,
+            RoleChoices.PHARMACIST,
+            RoleChoices.QC_OFFICER,
+        )
+    ]
+    filterset_class = StockTransactionFilter
+    search_fields = ["medicine__sku", "warehouse__code", "reference_number", "reason"]
+    ordering_fields = ["created_at", "quantity_delta", "balance_after"]
+
+    @action(detail=False, methods=["get"])
+    def export_csv(self, request: Request) -> HttpResponse:
+        qs = self.filter_queryset(self.get_queryset())
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow(
+            [
+                "created_at",
+                "transaction_type",
+                "medicine_sku",
+                "warehouse_code",
+                "quantity_delta",
+                "balance_after",
+                "reference_number",
+                "reason",
+            ]
+        )
+        for tx in qs:
+            writer.writerow(
+                [
+                    tx.created_at.isoformat(),
+                    tx.transaction_type,
+                    tx.medicine.sku,
+                    tx.warehouse.code,
+                    tx.quantity_delta,
+                    tx.balance_after,
+                    tx.reference_number,
+                    tx.reason,
+                ]
+            )
+        response = HttpResponse(buf.getvalue(), content_type="text/csv")
+        response["Content-Disposition"] = 'attachment; filename="stock_transactions.csv"'
+        return response

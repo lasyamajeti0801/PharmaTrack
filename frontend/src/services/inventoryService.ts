@@ -54,6 +54,18 @@ export interface InventorySummary {
   active_warehouses: number;
 }
 
+export interface StockTransaction {
+  id: string;
+  medicine_sku: string;
+  warehouse_code: string;
+  transaction_type: string;
+  quantity_delta: number;
+  balance_after: number;
+  reference_number: string;
+  reason: string;
+  created_at: string;
+}
+
 export const inventoryService = {
   async listWarehouses(params?: Record<string, string | number | boolean | undefined>) {
     const { data } = await apiClient.get<PaginatedResponse<Warehouse>>('/warehouses/', { params });
@@ -80,5 +92,13 @@ export const inventoryService = {
       '/inventory/summary/',
     );
     return data.data;
+  },
+
+  async listTransactions(params?: Record<string, string | number | undefined>) {
+    const { data } = await apiClient.get<PaginatedResponse<StockTransaction>>(
+      '/inventory-transactions/',
+      { params },
+    );
+    return data;
   },
 };

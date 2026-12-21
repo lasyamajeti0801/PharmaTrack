@@ -9,6 +9,7 @@ from typing import Any
 import pandas as pd
 from django.conf import settings
 from django.db.models import Min, Sum
+from ml.anomaly_detection import detect_transaction_anomalies
 from ml.baseline import forecast_baseline_sku
 from ml.evaluation import evaluate_models_for_sku
 from ml.inventory_risk import (
@@ -26,7 +27,7 @@ from ml.preprocessing import (
 from ml.xgboost_forecaster import forecast_xgboost_sku
 
 from apps.batches.models import BatchStatus, MedicineBatch
-from apps.inventory.models import InventoryItem
+from apps.inventory.models import InventoryItem, StockTransaction
 from apps.procurement.models import PurchaseOrderItem, PurchaseOrderStatus
 from apps.products.models import Medicine
 
@@ -260,6 +261,48 @@ def get_overstock_risks(max_cover_days: int = 90) -> dict[str, Any]:
     }
 
 
+def scan_inventory_anomalies() -> dict[str, Any]:
+    """Run statistical anomaly detection across StockTransaction ledger or synthetic fallback."""
+    txns = list(
+        StockTransaction.objects.select_related("medicine", "warehouse")
+        .order_by("-created_at")[:500]
+    )
+    if len(txns) >= 5:
+        records = [
+            {
+                "reference": t.reference_number or str(t.id)[:8],
+                "medicine_sku": t.medicine.sku,
+                "warehouse_code": t.warehouse.code,
+                "transaction_type": t.transaction_type,
+                "quantity_delta": t.quantity_delta,
+                "quantity_abs": abs(t.quantity_delta),
+                "timestamp": t.created_at.isoformat(),
+            }
+            for t in txns
+        ]
+        result = detect_transaction_anomalies(records)
+        result["source"] = "live_stock_transactions"
+        return result
+
+    raw_df, _ = load_or_generate_demand_df()
+    sub = raw_df.tail(120)
+    records = [
+        {
+            "reference": f"SYN-{idx}",
+            "medicine_sku": str(row["medicine_sku"]),
+            "warehouse_code": str(row["warehouse_code"]),
+            "transaction_type": "synthetic_demand",
+            "quantity_delta": -int(row["quantity_demanded"]),
+            "quantity_abs": abs(int(row["quantity_demanded"])),
+            "timestamp": str(row["date"]),
+        }
+        for idx, row in sub.iterrows()
+    ]
+    result = detect_transaction_anomalies(records)
+    result["source"] = "synthetic_demand_fallback"
+    return result
+
+
 __all__ = [
     "generate_synthetic_demand_dataframe",
     "get_overstock_risks",
@@ -270,4 +313,5 @@ __all__ = [
     "run_forecast_evaluation",
     "run_preprocessing_summary",
     "run_xgboost_forecast",
+    "scan_inventory_anomalies",
 ]

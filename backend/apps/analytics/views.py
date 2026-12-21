@@ -20,6 +20,7 @@ from .services import (
     run_forecast_evaluation,
     run_preprocessing_summary,
     run_xgboost_forecast,
+    scan_inventory_anomalies,
 )
 
 
@@ -107,3 +108,7 @@ class AnalyticsViewSet(viewsets.ViewSet):
         except ValueError:
             max_cover = 90
         return success_response(data=get_overstock_risks(max_cover_days=max_cover))
+
+    @action(detail=False, methods=["get"])
+    def anomalies(self, request: Request) -> Response:
+        return success_response(data=scan_inventory_anomalies())

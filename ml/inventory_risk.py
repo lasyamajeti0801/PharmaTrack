@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from datetime import date, timedelta
 from typing import Any
 
 
@@ -44,4 +45,46 @@ def calculate_reorder_metrics(
         "reorder_point": reorder_point,
         "recommended_reorder_quantity": recommended_qty,
         "priority": priority,
+    }
+
+
+def predict_shortage_risk(
+    *,
+    medicine_sku: str,
+    medicine_name: str,
+    current_available: int,
+    on_order_quantity: int,
+    predicted_daily_avg: float,
+    horizon_days: int = 30,
+    lead_time_days: int = 7,
+) -> dict[str, Any]:
+    """Estimate days of stock cover, projected stockout date, and shortage severity."""
+    daily_rate = max(0.01, predicted_daily_avg)
+    days_of_cover = round(current_available / daily_rate, 1)
+    effective_cover = round((current_available + on_order_quantity) / daily_rate, 1)
+    projected_stockout_date = (date.today() + timedelta(days=int(days_of_cover))).isoformat()
+
+    projected_demand = round(daily_rate * horizon_days, 2)
+    shortfall_units = max(0, math.ceil(projected_demand - current_available - on_order_quantity))
+
+    if days_of_cover <= lead_time_days:
+        risk_level = "critical"
+    elif days_of_cover <= max(14.0, horizon_days * 0.5):
+        risk_level = "high"
+    elif days_of_cover <= horizon_days:
+        risk_level = "moderate"
+    else:
+        risk_level = "low"
+
+    return {
+        "medicine_sku": medicine_sku,
+        "medicine_name": medicine_name,
+        "current_available": current_available,
+        "on_order_quantity": on_order_quantity,
+        "predicted_daily_avg": round(daily_rate, 2),
+        "days_of_cover": days_of_cover,
+        "effective_days_of_cover": effective_cover,
+        "projected_stockout_date": projected_stockout_date,
+        "shortfall_units": shortfall_units,
+        "risk_level": risk_level,
     }

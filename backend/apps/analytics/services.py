@@ -10,7 +10,7 @@ from django.conf import settings
 from django.db.models import Sum
 from ml.baseline import forecast_baseline_sku
 from ml.evaluation import evaluate_models_for_sku
-from ml.inventory_risk import calculate_reorder_metrics
+from ml.inventory_risk import calculate_reorder_metrics, predict_shortage_risk
 from ml.preprocessing import (
     FEATURE_COLUMNS,
     chronological_train_test_split,
@@ -190,9 +190,35 @@ def get_reorder_recommendations(horizon_days: int = 30) -> dict[str, Any]:
     }
 
 
+def get_shortage_predictions(horizon_days: int = 30) -> dict[str, Any]:
+    """Identify SKUs facing stockout risks across warehouses over the forecast window."""
+    recs_payload = get_reorder_recommendations(horizon_days=horizon_days)
+    predictions: list[dict[str, Any]] = []
+    for rec in recs_payload["recommendations"]:
+        predictions.append(
+            predict_shortage_risk(
+                medicine_sku=rec["medicine_sku"],
+                medicine_name=rec["medicine_name"],
+                current_available=rec["current_available"],
+                on_order_quantity=rec["on_order_quantity"],
+                predicted_daily_avg=rec["predicted_daily_avg"],
+                horizon_days=horizon_days,
+                lead_time_days=rec["lead_time_days"],
+            )
+        )
+    predictions.sort(key=lambda item: item["days_of_cover"])
+    return {
+        "is_synthetic_dataset": recs_payload["is_synthetic_dataset"],
+        "horizon_days": horizon_days,
+        "critical_count": sum(1 for p in predictions if p["risk_level"] == "critical"),
+        "shortage_predictions": predictions,
+    }
+
+
 __all__ = [
     "generate_synthetic_demand_dataframe",
     "get_reorder_recommendations",
+    "get_shortage_predictions",
     "load_or_generate_demand_df",
     "run_baseline_forecast",
     "run_forecast_evaluation",

@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PackageCheck } from 'lucide-react';
+import { BrowserRouter } from 'react-router-dom';
 
 import { EmptyState } from '@/components/common/EmptyState';
 import { AppLayout } from '@/components/layout/AppLayout';
+import { SidebarNav } from '@/components/layout/SidebarNav';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ThemeProvider } from '@/contexts/ThemeContext';
@@ -13,7 +15,13 @@ export function App() {
   return (
     <ThemeProvider>
       <QueryClientProvider client={queryClient}>
-        <AppLayout pageTitle="Supply Chain Control Center">
+        <BrowserRouter>
+          <AppLayout
+            pageTitle="Supply Chain Control Center"
+            sidebar={({ collapsed, onNavigate }) => (
+              <SidebarNav collapsed={collapsed} onNavigate={onNavigate} />
+            )}
+          >
           <div className="grid gap-4 sm:grid-cols-3">
             <Card>
               <CardHeader className="pb-2">
@@ -49,7 +57,8 @@ export function App() {
             title="PharmaTrack Workspace Ready"
             description="Navigation routes, authentication, and domain modules will populate this workspace across upcoming phases."
           />
-        </AppLayout>
+          </AppLayout>
+        </BrowserRouter>
       </QueryClientProvider>
     </ThemeProvider>
   );

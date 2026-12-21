@@ -1,59 +1,57 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Activity, ShieldCheck } from 'lucide-react';
+import { PackageCheck } from 'lucide-react';
 
+import { EmptyState } from '@/components/common/EmptyState';
+import { AppLayout } from '@/components/layout/AppLayout';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { ThemeProvider } from '@/contexts/ThemeContext';
 
 const queryClient = new QueryClient();
 
 export function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <div className="min-h-screen bg-background p-8 text-foreground">
-        <div className="mx-auto max-w-5xl space-y-6">
-          <header className="flex flex-wrap items-center justify-between gap-4 border-b pb-6">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-navy text-white">
-                <Activity className="h-5 w-5 text-teal-light" />
-              </div>
-              <div>
-                <h1 className="text-2xl font-bold tracking-tight">PharmaTrack</h1>
-                <p className="text-sm text-muted-foreground">
-                  Enterprise Pharmaceutical Inventory & Distribution Platform
-                </p>
-              </div>
-            </div>
-            <Badge variant="success" className="gap-1.5">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Platform Initialized
-            </Badge>
-          </header>
+    <ThemeProvider>
+      <QueryClientProvider client={queryClient}>
+        <AppLayout pageTitle="Supply Chain Control Center">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>Inventory Status</CardDescription>
+                <CardTitle className="text-2xl">FEFO Active</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <Badge variant="success">Batch Traceability Ready</Badge>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>Warehouses</CardDescription>
+                <CardTitle className="text-2xl">Multi-Site Network</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <Badge variant="secondary">Cold-Chain Monitored</Badge>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="pb-2">
+                <CardDescription>Forecasting Engine</CardDescription>
+                <CardTitle className="text-2xl">AI Demand Signals</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <Badge variant="outline">Chronological Validation</Badge>
+              </CardContent>
+            </Card>
+          </div>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Supply Chain Control Center</CardTitle>
-              <CardDescription>
-                React 18 + TypeScript + Vite + Tailwind CSS + Shadcn UI foundation ready.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="grid gap-4 sm:grid-cols-3">
-              <div className="rounded-md border p-4">
-                <p className="text-xs font-medium uppercase text-muted-foreground">Inventory</p>
-                <p className="mt-1 text-lg font-semibold">FEFO & Batch Tracking</p>
-              </div>
-              <div className="rounded-md border p-4">
-                <p className="text-xs font-medium uppercase text-muted-foreground">Distribution</p>
-                <p className="mt-1 text-lg font-semibold">Multi-Warehouse Network</p>
-              </div>
-              <div className="rounded-md border p-4">
-                <p className="text-xs font-medium uppercase text-muted-foreground">Analytics</p>
-                <p className="mt-1 text-lg font-semibold">AI Demand Forecasting</p>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-    </QueryClientProvider>
+          <EmptyState
+            icon={PackageCheck}
+            title="PharmaTrack Workspace Ready"
+            description="Navigation routes, authentication, and domain modules will populate this workspace across upcoming phases."
+          />
+        </AppLayout>
+      </QueryClientProvider>
+    </ThemeProvider>
   );
 }
 

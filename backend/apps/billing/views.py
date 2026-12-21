@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from django.http import HttpResponse
 from drf_spectacular.utils import extend_schema
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -16,6 +17,7 @@ from apps.inventory.services import StockOperationError
 from apps.procurement.serializers import SupplierPaymentSerializer
 
 from .models import DiscountRule, Invoice, PaymentTransaction, TaxRule
+from .pdf import render_invoice_pdf
 from .serializers import (
     DiscountRuleSerializer,
     GenerateInvoiceFromOrderSerializer,
@@ -191,6 +193,14 @@ class InvoiceViewSet(viewsets.ModelViewSet):
             data=flag_overdue_invoices(),
             message="Overdue receivables check completed.",
         )
+
+    @action(detail=True, methods=["get"], url_path="download-pdf")
+    def download_pdf(self, request: Request, pk: str | None = None) -> HttpResponse:
+        invoice = self.get_object()
+        pdf_bytes = render_invoice_pdf(invoice)
+        response = HttpResponse(pdf_bytes, content_type="application/pdf")
+        response["Content-Disposition"] = f'attachment; filename="{invoice.invoice_number}.pdf"'
+        return response
 
 
 @extend_schema(tags=["Tax Rules"])

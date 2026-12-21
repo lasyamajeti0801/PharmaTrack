@@ -10,6 +10,7 @@ from apps.core.validators import validate_clean_code, validate_no_html_tags
 from .models import (
     DeliveryCheckpoint,
     Distributor,
+    OrderReturn,
     PharmacyCustomer,
     SalesOrder,
     SalesOrderItem,
@@ -288,4 +289,44 @@ class UpdateDeliveryStatusSerializer(serializers.Serializer):
         return validate_no_html_tags(value)
 
     def validate_notes(self, value: str) -> str:
+        return validate_no_html_tags(value)
+
+
+class OrderReturnSerializer(serializers.ModelSerializer):
+    """Serializer for recording and inspecting customer order returns."""
+
+    order_number = serializers.CharField(source="sales_order.order_number", read_only=True)
+    batch_number = serializers.CharField(source="batch.batch_number", read_only=True)
+
+    class Meta:
+        model = OrderReturn
+        fields = (
+            "id",
+            "return_number",
+            "sales_order",
+            "order_number",
+            "batch",
+            "batch_number",
+            "quantity_returned",
+            "condition",
+            "status",
+            "restocked",
+            "reason",
+            "inspected_by",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = (
+            "id",
+            "status",
+            "restocked",
+            "inspected_by",
+            "created_at",
+            "updated_at",
+        )
+
+    def validate_return_number(self, value: str) -> str:
+        return validate_clean_code(value, "return_number").upper()
+
+    def validate_reason(self, value: str) -> str:
         return validate_no_html_tags(value)

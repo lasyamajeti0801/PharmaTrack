@@ -11,7 +11,7 @@ from django.utils import timezone
 from apps.accounts.models import RoleChoices, User
 from apps.batches.models import BatchStatus, MedicineBatch
 from apps.inventory.models import InventoryItem, StockTransaction, TransactionType
-from apps.inventory.services import StockOperationError
+from apps.inventory.services import StockOperationError, record_stock_entry
 from apps.notifications.models import NotificationCategory, NotificationSeverity
 from apps.notifications.services import emit_notification
 
@@ -19,6 +19,9 @@ from .models import (
     DeliveryCheckpoint,
     Distributor,
     OrderBatchReservation,
+    OrderReturn,
+    ReturnCondition,
+    ReturnStatus,
     SalesOrder,
     SalesOrderStatus,
     Shipment,
@@ -489,3 +492,123 @@ def assign_distributor_to_shipment(
     locked.carrier_name = distributor.name
     locked.save(update_fields=["distributor", "carrier_name", "updated_at"])
     return locked
+
+
+@transaction.atomic
+def cancel_sales_order(
+    order: SalesOrder, *, reason: str = "", performed_by: User | None = None
+) -> SalesOrder:
+    """Cancel an unshipped SalesOrder and release any held FEFO reservations."""
+    locked = SalesOrder.objects.select_for_update().get(pk=order.pk)
+    if locked.status in (
+        SalesOrderStatus.SHIPPED,
+        SalesOrderStatus.DELIVERED,
+        SalesOrderStatus.RETURNED,
+    ):
+        raise StockOperationError(
+            f"Cannot cancel order {locked.order_number} after dispatch; submit a return instead.",
+            code="cannot_cancel_shipped_order",
+            status_code=409,
+        )
+    if locked.status == SalesOrderStatus.RESERVED:
+        locked = release_order_reservation(locked, performed_by=performed_by)
+    locked.status = SalesOrderStatus.CANCELLED
+    if reason:
+        locked.notes = f"{locked.notes}\nCancelled: {reason}".strip()
+    locked.save(update_fields=["status", "notes", "updated_at"])
+    return locked
+
+
+@transaction.atomic
+def process_order_return(
+    *,
+    return_number: str,
+    sales_order: SalesOrder,
+    batch: MedicineBatch,
+    quantity_returned: int,
+    condition: str,
+    reason: str,
+    performed_by: User | None = None,
+) -> OrderReturn:
+    """Process a customer return, restocking non-expired intact lots or quarantining defects."""
+    if quantity_returned <= 0:
+        raise StockOperationError("Returned quantity must be positive.", code="invalid_quantity")
+
+    locked_order = (
+        SalesOrder.objects.select_for_update()
+        .select_related("warehouse")
+        .prefetch_related("items")
+        .get(pk=sales_order.pk)
+    )
+    if locked_order.status not in (
+        SalesOrderStatus.SHIPPED,
+        SalesOrderStatus.DELIVERED,
+        SalesOrderStatus.RETURNED,
+    ):
+        raise StockOperationError(
+            "Returns can only be recorded for shipped or delivered orders.",
+            code="order_not_dispatched",
+            status_code=409,
+        )
+
+    ordered_line = locked_order.items.filter(medicine_id=batch.medicine_id).first()
+    if ordered_line is None or quantity_returned > ordered_line.quantity_ordered:
+        raise StockOperationError(
+            "Returned quantity or medicine does not match the original sales order.",
+            code="return_line_mismatch",
+            status_code=409,
+        )
+
+    locked_batch = MedicineBatch.objects.select_for_update().get(pk=batch.pk)
+    normalized_number = return_number.strip().upper()
+    can_restock = (
+        condition == ReturnCondition.INTACT
+        and not locked_batch.is_expired
+        and locked_batch.status in (BatchStatus.ACTIVE, BatchStatus.DEPLETED)
+    )
+
+    if can_restock:
+        locked_batch.quantity_remaining += quantity_returned
+        locked_batch.status = BatchStatus.ACTIVE
+        locked_batch.save(update_fields=["quantity_remaining", "status", "updated_at"])
+        record_stock_entry(
+            medicine=locked_batch.medicine,
+            warehouse=locked_order.warehouse,
+            location=locked_batch.location,
+            quantity=quantity_returned,
+            reference_number=normalized_number,
+            idempotency_key=f"return-restock:{normalized_number}",
+            reason=f"Customer return restock ({locked_order.order_number})",
+            performed_by=performed_by,
+        )
+        ret_status = ReturnStatus.RESTOCKED
+        restocked_flag = True
+    else:
+        ret_status = ReturnStatus.QUARANTINED
+        restocked_flag = False
+        emit_notification(
+            title=f"Returned stock quarantined: {normalized_number}",
+            message=(
+                f"{quantity_returned} returned units of {locked_batch.batch_number} "
+                f"marked {condition} and routed to quarantine."
+            ),
+            category=NotificationCategory.ORDER,
+            severity=NotificationSeverity.WARNING,
+            target_role=RoleChoices.QC_OFFICER,
+            reference_key=f"return-quarantine:{normalized_number}",
+        )
+
+    locked_order.status = SalesOrderStatus.RETURNED
+    locked_order.save(update_fields=["status", "updated_at"])
+
+    return OrderReturn.objects.create(
+        return_number=normalized_number,
+        sales_order=locked_order,
+        batch=locked_batch,
+        quantity_returned=quantity_returned,
+        condition=condition,
+        status=ret_status,
+        restocked=restocked_flag,
+        reason=reason,
+        inspected_by=performed_by,
+    )

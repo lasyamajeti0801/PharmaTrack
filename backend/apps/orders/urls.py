@@ -5,6 +5,7 @@ from rest_framework.routers import DefaultRouter
 
 from .views import (
     DistributorViewSet,
+    OrderReturnViewSet,
     PharmacyCustomerViewSet,
     SalesOrderViewSet,
     ShipmentViewSet,
@@ -17,6 +18,7 @@ router.register("customers", PharmacyCustomerViewSet, basename="customer")
 router.register("sales-orders", SalesOrderViewSet, basename="sales-order")
 router.register("shipments", ShipmentViewSet, basename="shipment")
 router.register("distributors", DistributorViewSet, basename="distributor")
+router.register("returns", OrderReturnViewSet, basename="order-return")
 
 urlpatterns = [
     path("", include(router.urls)),

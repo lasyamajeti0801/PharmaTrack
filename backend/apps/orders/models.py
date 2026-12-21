@@ -321,3 +321,63 @@ class DeliveryCheckpoint(UUIDTimeStampedModel):
 
     def __str__(self) -> str:
         return f"{self.shipment.shipment_number} -> {self.status} @ {self.location_name}"
+
+
+class ReturnCondition(models.TextChoices):
+    """Inspection condition for returned pharmaceutical units."""
+
+    INTACT = "intact", "Intact & Unopened"
+    DAMAGED = "damaged", "Damaged Packaging"
+    EXPIRED = "expired", "Expired / Near-Expiry"
+
+
+class ReturnStatus(models.TextChoices):
+    """Disposition outcomes for returned pharmaceutical goods."""
+
+    REQUESTED = "requested", "Requested"
+    RESTOCKED = "restocked", "Restocked to Inventory"
+    QUARANTINED = "quarantined", "Quarantined for Disposal"
+    REJECTED = "rejected", "Rejected"
+
+
+class OrderReturn(UUIDTimeStampedModel):
+    """Customer return workflow for dispatched or delivered pharmaceutical orders."""
+
+    return_number = models.CharField(max_length=64, unique=True, db_index=True)
+    sales_order = models.ForeignKey(
+        SalesOrder,
+        on_delete=models.PROTECT,
+        related_name="returns",
+    )
+    batch = models.ForeignKey(
+        MedicineBatch,
+        on_delete=models.PROTECT,
+        related_name="order_returns",
+    )
+    quantity_returned = models.PositiveIntegerField()
+    condition = models.CharField(
+        max_length=24,
+        choices=ReturnCondition.choices,
+        default=ReturnCondition.INTACT,
+    )
+    status = models.CharField(
+        max_length=24,
+        choices=ReturnStatus.choices,
+        default=ReturnStatus.REQUESTED,
+        db_index=True,
+    )
+    restocked = models.BooleanField(default=False)
+    reason = models.TextField()
+    inspected_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="inspected_returns",
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.return_number} ({self.sales_order.order_number}: {self.status})"

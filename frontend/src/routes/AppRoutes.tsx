@@ -8,9 +8,11 @@ import { InventoryPage } from '@/pages/InventoryPage';
 import { LoginPage } from '@/pages/LoginPage';
 import { MedicinesPage } from '@/pages/MedicinesPage';
 import { ModuleWorkspacePage, NotFoundPage } from '@/pages/ModuleWorkspacePage';
+import { OrdersPage } from '@/pages/OrdersPage';
 import { PasswordResetPage } from '@/pages/PasswordResetPage';
 import { ProcurementPage } from '@/pages/ProcurementPage';
 import { ProfilePage } from '@/pages/ProfilePage';
+import { ShipmentsPage } from '@/pages/ShipmentsPage';
 import { SuppliersPage } from '@/pages/SuppliersPage';
 import { WarehousesPage } from '@/pages/WarehousesPage';
 
@@ -47,26 +49,8 @@ export function AppRoutes() {
       />
       <Route path="/suppliers" element={<SuppliersPage />} />
       <Route path="/procurement" element={<ProcurementPage />} />
-      <Route
-        path="/orders"
-        element={
-          <ModuleWorkspacePage
-            title="Sales Orders & Dispatch"
-            description="Pharmacy customer orders, stock reservations, and approvals."
-            endpointPath="/api/v1/orders/"
-          />
-        }
-      />
-      <Route
-        path="/shipments"
-        element={
-          <ModuleWorkspacePage
-            title="Shipments & Delivery"
-            description="Distributor assignments, delivery status tracking, and proof-of-delivery."
-            endpointPath="/api/v1/shipments/"
-          />
-        }
-      />
+      <Route path="/orders" element={<OrdersPage />} />
+      <Route path="/shipments" element={<ShipmentsPage />} />
       <Route
         path="/billing"
         element={

@@ -65,7 +65,7 @@
 | 060 | Phase 6 | Implement procurement reports | `feature/060-procurement-reports` | #60 | Done |
 | 061 | Phase 7 | Implement pharmacy customer management | `feature/061-customer-management` | #61 | Done |
 | 062 | Phase 7 | Develop sales order creation | `feature/062-sales-orders` | #62 | Done |
-| 063 | Phase 7 | Implement order validation and approval | `feature/063-order-approvals` | - | Pending |
+| 063 | Phase 7 | Implement order validation and approval | `feature/063-order-approvals` | #63 | Done |
 | 064 | Phase 7 | Develop stock reservation functionality | `feature/064-stock-reservation` | - | Pending |
 | 065 | Phase 7 | Implement shipment management | `feature/065-shipment-management` | - | Pending |
 | 066 | Phase 7 | Develop delivery status tracking | `feature/066-delivery-tracking` | - | Pending |

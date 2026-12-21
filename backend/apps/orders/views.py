@@ -12,9 +12,11 @@ from rest_framework.response import Response
 from apps.accounts.models import RoleChoices
 from apps.accounts.permissions import roles_or_auditor_readonly
 from apps.core.responses import success_response
+from apps.inventory.services import StockOperationError
 
 from .models import PharmacyCustomer, SalesOrder
 from .serializers import PharmacyCustomerSerializer, SalesOrderSerializer
+from .services import approve_sales_order, reject_sales_order, submit_sales_order
 
 
 @extend_schema(tags=["Pharmacy Customers"])
@@ -96,3 +98,46 @@ class SalesOrderViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer: SalesOrderSerializer) -> None:
         serializer.save(created_by=self.request.user)
+
+    @action(detail=True, methods=["post"])
+    def submit(self, request: Request, pk: str | None = None) -> Response:
+        try:
+            order = submit_sales_order(self.get_object())
+        except StockOperationError as exc:
+            return Response(
+                {"success": False, "error": {"code": exc.code, "message": exc.message}},
+                status=exc.status_code,
+            )
+        return success_response(
+            data=self.get_serializer(order).data,
+            message=f"Sales order {order.order_number} submitted.",
+        )
+
+    @action(detail=True, methods=["post"])
+    def approve(self, request: Request, pk: str | None = None) -> Response:
+        try:
+            order = approve_sales_order(self.get_object(), approved_by=request.user)
+        except StockOperationError as exc:
+            return Response(
+                {"success": False, "error": {"code": exc.code, "message": exc.message}},
+                status=exc.status_code,
+            )
+        return success_response(
+            data=self.get_serializer(order).data,
+            message=f"Sales order {order.order_number} approved.",
+        )
+
+    @action(detail=True, methods=["post"])
+    def reject(self, request: Request, pk: str | None = None) -> Response:
+        reason = str(request.data.get("reason", ""))[:255]
+        try:
+            order = reject_sales_order(self.get_object(), reason=reason)
+        except StockOperationError as exc:
+            return Response(
+                {"success": False, "error": {"code": exc.code, "message": exc.message}},
+                status=exc.status_code,
+            )
+        return success_response(
+            data=self.get_serializer(order).data,
+            message=f"Sales order {order.order_number} rejected.",
+        )

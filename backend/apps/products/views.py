@@ -14,8 +14,9 @@ from apps.accounts.models import RoleChoices
 from apps.accounts.permissions import roles_or_auditor_readonly
 from apps.core.responses import success_response
 
-from .models import Manufacturer, Medicine, MedicineCategory
+from .models import DosageForm, Manufacturer, Medicine, MedicineCategory
 from .serializers import (
+    DosageFormSerializer,
     ManufacturerSerializer,
     MedicineCategorySerializer,
     MedicineSerializer,
@@ -149,6 +150,51 @@ class ManufacturerViewSet(viewsets.ModelViewSet):
                     "error": {
                         "code": "manufacturer_in_use",
                         "message": "Cannot delete manufacturer referenced by existing medicines.",
+                    },
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+
+
+@extend_schema(tags=["Dosage Forms"])
+class DosageFormViewSet(viewsets.ModelViewSet):
+    """Manage pharmaceutical dosage forms and routes of administration."""
+
+    serializer_class = DosageFormSerializer
+    filterset_fields = ["route_of_administration", "unit_of_measure"]
+    search_fields = ["name", "code", "route_of_administration"]
+    ordering_fields = ["name", "code", "created_at"]
+
+    def get_permissions(self):
+        if self.request.method in SAFE_METHODS:
+            return [
+                roles_or_auditor_readonly(
+                    RoleChoices.PHARMACIST,
+                    RoleChoices.WAREHOUSE_MANAGER,
+                    RoleChoices.SUPPLIER,
+                    RoleChoices.QC_OFFICER,
+                )()
+            ]
+        return [
+            roles_or_auditor_readonly(
+                RoleChoices.PHARMACIST,
+                RoleChoices.WAREHOUSE_MANAGER,
+            )()
+        ]
+
+    def get_queryset(self):
+        return DosageForm.objects.annotate(medicine_count=Count("medicines")).order_by("name")
+
+    def destroy(self, request: Request, *args: object, **kwargs: object) -> Response:
+        try:
+            return super().destroy(request, *args, **kwargs)
+        except ProtectedError:
+            return Response(
+                {
+                    "success": False,
+                    "error": {
+                        "code": "dosage_form_in_use",
+                        "message": "Cannot delete dosage form referenced by existing medicines.",
                     },
                 },
                 status=status.HTTP_409_CONFLICT,

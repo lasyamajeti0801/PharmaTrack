@@ -112,8 +112,8 @@ export function LoginPage() {
             </Button>
 
             <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <Link to="/register" className="text-teal hover:underline">
-                Create account
+              <Link to="/forgot-password" className="text-teal hover:underline">
+                Forgot password?
               </Link>
               <Link to="/" className="hover:underline">
                 Back to overview

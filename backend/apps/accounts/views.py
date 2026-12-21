@@ -26,6 +26,8 @@ from .rbac import ROLE_MATRIX
 from .serializers import (
     ActivateAccountSerializer,
     LogoutSerializer,
+    PasswordResetConfirmSerializer,
+    PasswordResetRequestSerializer,
     PharmaTrackTokenObtainPairSerializer,
     RegisterSerializer,
     UserSummarySerializer,
@@ -180,3 +182,78 @@ class MyPermissionsView(APIView):
                 "permissions": perms,
             }
         )
+
+
+@extend_schema(tags=["Authentication"], request=PasswordResetRequestSerializer)
+class PasswordResetRequestView(APIView):
+    """Issue a password reset token email without leaking account existence."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request: Request) -> Response:
+        serializer = PasswordResetRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email = serializer.validated_data["email"].strip().lower()
+
+        user = User.objects.filter(email=email, is_active=True).first()
+        if user is not None:
+            uid = urlsafe_base64_encode(force_bytes(user.pk))
+            token = default_token_generator.make_token(user)
+            send_mail(
+                subject="PharmaTrack Password Reset",
+                message=(
+                    f"Reset your PharmaTrack password using uid={uid} and token={token}."
+                ),
+                from_email=getattr(settings, "DEFAULT_FROM_EMAIL", "noreply@pharmatrack.local"),
+                recipient_list=[user.email],
+                fail_silently=True,
+            )
+
+        return success_response(
+            message="If an active account exists for that email, reset instructions were sent."
+        )
+
+
+@extend_schema(tags=["Authentication"], request=PasswordResetConfirmSerializer)
+class PasswordResetConfirmView(APIView):
+    """Confirm password reset token and update the user's password."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request: Request) -> Response:
+        serializer = PasswordResetConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        uid = serializer.validated_data["uid"]
+        token = serializer.validated_data["token"]
+        new_password = serializer.validated_data["new_password"]
+
+        try:
+            user_id = force_str(urlsafe_base64_decode(uid))
+            user = User.objects.get(pk=user_id, is_active=True)
+        except (TypeError, ValueError, OverflowError, User.DoesNotExist):
+            return Response(
+                {
+                    "success": False,
+                    "error": {"code": "invalid_reset", "message": "Invalid password reset link."},
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not default_token_generator.check_token(user, token):
+            return Response(
+                {
+                    "success": False,
+                    "error": {
+                        "code": "invalid_token",
+                        "message": "Password reset token is invalid or expired.",
+                    },
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        user.set_password(new_password)
+        user.save(update_fields=["password", "updated_at"])
+        return success_response(message="Password has been reset successfully.")

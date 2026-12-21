@@ -93,7 +93,7 @@
 | 088 | Phase 9 | Implement inventory anomaly detection | `feature/088-anomaly-detection` | #88 | Done |
 | 089 | Phase 9 | Develop cold-chain monitoring and temperature alerts | `feature/089-cold-chain-monitoring` | #89 | Done |
 | 090 | Phase 9 | Create AI-powered inventory analytics dashboard | `feature/090-ai-analytics-dashboard` | #90 | Done |
-| 091 | Phase 10 | Implement centralized notification management | `feature/091-notification-management` | - | Pending |
+| 091 | Phase 10 | Implement centralized notification management | `feature/091-notification-management` | #91 | Done |
 | 092 | Phase 10 | Develop global search functionality | `feature/092-global-search` | - | Pending |
 | 093 | Phase 10 | Implement accessibility and responsive improvements | `feature/093-accessibility-responsive` | - | Pending |
 | 094 | Phase 10 | Develop complete backend integration tests | `feature/094-backend-integration-tests` | - | Pending |

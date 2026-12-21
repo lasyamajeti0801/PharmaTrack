@@ -14,9 +14,19 @@ from apps.accounts.permissions import roles_or_auditor_readonly
 from apps.core.responses import success_response
 from apps.inventory.services import StockOperationError
 
-from .models import Invoice, TaxRule
-from .serializers import GenerateInvoiceFromOrderSerializer, InvoiceSerializer, TaxRuleSerializer
-from .services import apply_tax_to_invoice, generate_invoice_from_order, void_invoice
+from .models import DiscountRule, Invoice, TaxRule
+from .serializers import (
+    DiscountRuleSerializer,
+    GenerateInvoiceFromOrderSerializer,
+    InvoiceSerializer,
+    TaxRuleSerializer,
+)
+from .services import (
+    apply_discount_to_invoice,
+    apply_tax_to_invoice,
+    generate_invoice_from_order,
+    void_invoice,
+)
 
 
 @extend_schema(tags=["Invoices"])
@@ -113,6 +123,30 @@ class InvoiceViewSet(viewsets.ModelViewSet):
             message=f"Tax rule {tax_rule.code} applied to {invoice.invoice_number}.",
         )
 
+    @action(detail=True, methods=["post"], url_path="apply-discount")
+    def apply_discount(self, request: Request, pk: str | None = None) -> Response:
+        disc_id = request.data.get("discount_rule")
+        discount_rule = DiscountRule.objects.filter(pk=disc_id).first()
+        if discount_rule is None:
+            return Response(
+                {
+                    "success": False,
+                    "error": {"code": "not_found", "message": "Discount rule not found."},
+                },
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        try:
+            invoice = apply_discount_to_invoice(self.get_object(), discount_rule=discount_rule)
+        except StockOperationError as exc:
+            return Response(
+                {"success": False, "error": {"code": exc.code, "message": exc.message}},
+                status=exc.status_code,
+            )
+        return success_response(
+            data=self.get_serializer(invoice).data,
+            message=f"Discount {discount_rule.code} applied to {invoice.invoice_number}.",
+        )
+
 
 @extend_schema(tags=["Tax Rules"])
 class TaxRuleViewSet(viewsets.ModelViewSet):
@@ -122,4 +156,15 @@ class TaxRuleViewSet(viewsets.ModelViewSet):
     serializer_class = TaxRuleSerializer
     filterset_fields = ["is_active", "region"]
     search_fields = ["code", "name", "region"]
+    permission_classes = [roles_or_auditor_readonly(RoleChoices.FINANCE_MANAGER)]
+
+
+@extend_schema(tags=["Discounts"])
+class DiscountRuleViewSet(viewsets.ModelViewSet):
+    """Manage promotional and volume discount rules for pharmacy billing."""
+
+    queryset = DiscountRule.objects.all()
+    serializer_class = DiscountRuleSerializer
+    filterset_fields = ["discount_type", "is_active"]
+    search_fields = ["code", "name"]
     permission_classes = [roles_or_auditor_readonly(RoleChoices.FINANCE_MANAGER)]

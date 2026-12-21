@@ -34,6 +34,51 @@ class TaxRule(UUIDTimeStampedModel):
         return f"{self.code} ({self.rate_percentage}%)"
 
 
+class DiscountType(models.TextChoices):
+    """Supported discount calculation methods."""
+
+    PERCENTAGE = "percentage", "Percentage"
+    FIXED_AMOUNT = "fixed_amount", "Fixed Amount"
+
+
+class DiscountRule(UUIDTimeStampedModel):
+    """Promotional or contract volume discount rule for pharmacy invoices."""
+
+    code = models.CharField(max_length=40, unique=True, db_index=True)
+    name = models.CharField(max_length=120)
+    discount_type = models.CharField(
+        max_length=20,
+        choices=DiscountType.choices,
+        default=DiscountType.PERCENTAGE,
+    )
+    value = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
+    minimum_order_amount = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        default=Decimal("0.00"),
+    )
+    max_discount_amount = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        null=True,
+        blank=True,
+    )
+    valid_from = models.DateField(null=True, blank=True)
+    valid_until = models.DateField(null=True, blank=True)
+    is_active = models.BooleanField(default=True, db_index=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self) -> str:
+        suffix = "%" if self.discount_type == DiscountType.PERCENTAGE else " USD"
+        return f"{self.code} ({self.value}{suffix})"
+
+
 class InvoiceStatus(models.TextChoices):
     """Financial settlement states of a pharmaceutical customer invoice."""
 
@@ -63,6 +108,13 @@ class Invoice(UUIDTimeStampedModel):
     )
     tax_rule = models.ForeignKey(
         TaxRule,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="invoices",
+    )
+    discount_rule = models.ForeignKey(
+        DiscountRule,
         on_delete=models.SET_NULL,
         null=True,
         blank=True,

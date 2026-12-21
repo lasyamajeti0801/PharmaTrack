@@ -76,7 +76,7 @@
 | 071 | Phase 8 | Implement invoice database architecture | `feature/071-invoice-architecture` | #71 | Done |
 | 072 | Phase 8 | Develop automated invoice generation | `feature/072-invoice-generation` | #72 | Done |
 | 073 | Phase 8 | Implement configurable tax calculations | `feature/073-tax-calculations` | #73 | Done |
-| 074 | Phase 8 | Develop discount management | `feature/074-discount-management` | - | Pending |
+| 074 | Phase 8 | Develop discount management | `feature/074-discount-management` | #74 | Done |
 | 075 | Phase 8 | Implement payment transaction recording | `feature/075-payment-transactions` | - | Pending |
 | 076 | Phase 8 | Develop accounts receivable tracking | `feature/076-accounts-receivable` | - | Pending |
 | 077 | Phase 8 | Implement supplier payable management | `feature/077-supplier-payables` | - | Pending |

@@ -25,10 +25,12 @@ from .models import User
 from .rbac import ROLE_MATRIX
 from .serializers import (
     ActivateAccountSerializer,
+    ChangePasswordSerializer,
     LogoutSerializer,
     PasswordResetConfirmSerializer,
     PasswordResetRequestSerializer,
     PharmaTrackTokenObtainPairSerializer,
+    ProfileUpdateSerializer,
     RegisterSerializer,
     UserSummarySerializer,
 )
@@ -257,3 +259,36 @@ class PasswordResetConfirmView(APIView):
         user.set_password(new_password)
         user.save(update_fields=["password", "updated_at"])
         return success_response(message="Password has been reset successfully.")
+
+
+@extend_schema(tags=["Profile"], request=ProfileUpdateSerializer)
+class UserProfileView(APIView):
+    """Retrieve or update the authenticated user's profile."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request: Request) -> Response:
+        return success_response(data={"user": UserSummarySerializer(request.user).data})
+
+    def patch(self, request: Request) -> Response:
+        serializer = ProfileUpdateSerializer(request.user, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return success_response(
+            data={"user": UserSummarySerializer(request.user).data},
+            message="Profile updated successfully.",
+        )
+
+
+@extend_schema(tags=["Profile"], request=ChangePasswordSerializer)
+class ChangePasswordView(APIView):
+    """Allow an authenticated user to rotate their password."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request: Request) -> Response:
+        serializer = ChangePasswordSerializer(data=request.data, context={"request": request})
+        serializer.is_valid(raise_exception=True)
+        request.user.set_password(serializer.validated_data["new_password"])
+        request.user.save(update_fields=["password", "updated_at"])
+        return success_response(message="Password updated successfully.")

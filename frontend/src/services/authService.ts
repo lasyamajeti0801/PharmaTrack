@@ -70,4 +70,37 @@ export const authService = {
     );
     return data.message;
   },
+
+  async getProfile(): Promise<AuthUser> {
+    const { data } = await apiClient.get<{ success: boolean; data: { user: AuthUser } }>(
+      '/auth/me/',
+    );
+    return data.data.user;
+  },
+
+  async updateProfile(payload: {
+    first_name: string;
+    last_name: string;
+    phone: string;
+    department: string;
+  }): Promise<{ user: AuthUser; message: string }> {
+    const { data } = await apiClient.patch<{
+      success: boolean;
+      message: string;
+      data: { user: AuthUser };
+    }>('/auth/me/', payload);
+    return { user: data.data.user, message: data.message };
+  },
+
+  async changePassword(payload: {
+    current_password: string;
+    new_password: string;
+    new_password_confirm: string;
+  }): Promise<string> {
+    const { data } = await apiClient.post<{ success: boolean; message: string }>(
+      '/auth/change-password/',
+      payload,
+    );
+    return data.message;
+  },
 };

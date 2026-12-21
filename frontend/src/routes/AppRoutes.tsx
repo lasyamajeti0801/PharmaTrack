@@ -4,6 +4,7 @@ import { DashboardPage } from '@/pages/DashboardPage';
 import { LoginPage } from '@/pages/LoginPage';
 import { ModuleWorkspacePage, NotFoundPage } from '@/pages/ModuleWorkspacePage';
 import { PasswordResetPage } from '@/pages/PasswordResetPage';
+import { ProfilePage } from '@/pages/ProfilePage';
 
 export function AppRoutes() {
   return (
@@ -11,6 +12,7 @@ export function AppRoutes() {
       <Route path="/" element={<DashboardPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/forgot-password" element={<PasswordResetPage />} />
+      <Route path="/profile" element={<ProfilePage />} />
       <Route
         path="/analytics"
         element={

@@ -74,7 +74,9 @@ export function TopHeader({
 
         {isAuthenticated && user ? (
           <div className="flex items-center gap-2 border-l pl-3">
-            <span className="hidden text-xs font-medium md:inline">{user.full_name}</span>
+            <Link to="/profile" className="hidden text-xs font-medium hover:underline md:inline">
+              {user.full_name}
+            </Link>
             <Button
               variant="outline"
               size="sm"

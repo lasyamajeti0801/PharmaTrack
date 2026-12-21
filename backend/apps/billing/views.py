@@ -25,6 +25,8 @@ from .serializers import (
 from .services import (
     apply_discount_to_invoice,
     apply_tax_to_invoice,
+    compute_accounts_receivable_aging,
+    flag_overdue_invoices,
     generate_invoice_from_order,
     record_invoice_payment,
     void_invoice,
@@ -174,6 +176,17 @@ class InvoiceViewSet(viewsets.ModelViewSet):
             data=PaymentTransactionSerializer(txn).data,
             message=f"Payment {txn.transaction_reference} recorded.",
             status_code=status.HTTP_201_CREATED,
+        )
+
+    @action(detail=False, methods=["get"])
+    def receivables(self, request: Request) -> Response:
+        return success_response(data=compute_accounts_receivable_aging())
+
+    @action(detail=False, methods=["post"], url_path="flag-overdue")
+    def flag_overdue(self, request: Request) -> Response:
+        return success_response(
+            data=flag_overdue_invoices(),
+            message="Overdue receivables check completed.",
         )
 
 

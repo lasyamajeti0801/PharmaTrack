@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from drf_spectacular.utils import extend_schema
-from rest_framework import viewsets
+from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import SAFE_METHODS
 from rest_framework.request import Request
@@ -15,8 +15,12 @@ from apps.core.responses import success_response
 from apps.notifications.models import NotificationCategory, NotificationSeverity
 from apps.notifications.services import emit_notification
 
-from .models import Supplier, SupplierMedicine
-from .serializers import SupplierMedicineSerializer, SupplierSerializer
+from .models import PurchaseRequisition, RequisitionStatus, Supplier, SupplierMedicine
+from .serializers import (
+    PurchaseRequisitionSerializer,
+    SupplierMedicineSerializer,
+    SupplierSerializer,
+)
 
 
 @extend_schema(tags=["Suppliers"])
@@ -103,3 +107,91 @@ class SupplierMedicineViewSet(viewsets.ModelViewSet):
             RoleChoices.SUPPLIER,
         )
     ]
+
+
+@extend_schema(tags=["Purchase Requisitions"])
+class PurchaseRequisitionViewSet(viewsets.ModelViewSet):
+    """Create, submit, approve, or reject internal purchase requisitions."""
+
+    queryset = (
+        PurchaseRequisition.objects.select_related("warehouse", "requested_by", "approved_by")
+        .prefetch_related("items", "items__medicine")
+        .all()
+    )
+    serializer_class = PurchaseRequisitionSerializer
+    filterset_fields = ["status", "warehouse"]
+    search_fields = ["requisition_number", "justification", "warehouse__code"]
+    permission_classes = [
+        roles_or_auditor_readonly(
+            RoleChoices.PHARMACIST,
+            RoleChoices.WAREHOUSE_MANAGER,
+            RoleChoices.FINANCE_MANAGER,
+        )
+    ]
+
+    def perform_create(self, serializer: PurchaseRequisitionSerializer) -> None:
+        serializer.save(requested_by=self.request.user)
+
+    @action(detail=True, methods=["post"])
+    def submit(self, request: Request, pk: str | None = None) -> Response:
+        req = self.get_object()
+        if req.status != RequisitionStatus.DRAFT:
+            return Response(
+                {
+                    "success": False,
+                    "error": {
+                        "code": "invalid_state",
+                        "message": "Only draft requisitions can be submitted.",
+                    },
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        req.status = RequisitionStatus.SUBMITTED
+        req.save(update_fields=["status", "updated_at"])
+        return success_response(
+            data=self.get_serializer(req).data,
+            message=f"Requisition {req.requisition_number} submitted for approval.",
+        )
+
+    @action(detail=True, methods=["post"])
+    def approve(self, request: Request, pk: str | None = None) -> Response:
+        req = self.get_object()
+        if req.status not in (RequisitionStatus.DRAFT, RequisitionStatus.SUBMITTED):
+            return Response(
+                {
+                    "success": False,
+                    "error": {
+                        "code": "invalid_state",
+                        "message": "Requisition cannot be approved from current status.",
+                    },
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        req.status = RequisitionStatus.APPROVED
+        req.approved_by = request.user
+        req.save(update_fields=["status", "approved_by", "updated_at"])
+        return success_response(
+            data=self.get_serializer(req).data,
+            message=f"Requisition {req.requisition_number} approved.",
+        )
+
+    @action(detail=True, methods=["post"])
+    def reject(self, request: Request, pk: str | None = None) -> Response:
+        req = self.get_object()
+        if req.status not in (RequisitionStatus.DRAFT, RequisitionStatus.SUBMITTED):
+            return Response(
+                {
+                    "success": False,
+                    "error": {
+                        "code": "invalid_state",
+                        "message": "Requisition cannot be rejected from current status.",
+                    },
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        req.status = RequisitionStatus.REJECTED
+        req.save(update_fields=["status", "updated_at"])
+        return success_response(
+            data=self.get_serializer(req).data,
+            message=f"Requisition {req.requisition_number} rejected.",
+        )

@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+from django.db import transaction
 from rest_framework import serializers
 
 from apps.core.validators import validate_clean_code, validate_no_html_tags
 
-from .models import Supplier, SupplierMedicine
+from .models import PurchaseRequisition, PurchaseRequisitionItem, Supplier, SupplierMedicine
 
 
 class SupplierMedicineSerializer(serializers.ModelSerializer):
@@ -82,3 +83,87 @@ class SupplierSerializer(serializers.ModelSerializer):
 
     def validate_notes(self, value: str) -> str:
         return validate_no_html_tags(value)
+
+
+class PurchaseRequisitionItemSerializer(serializers.ModelSerializer):
+    """Line item serializer for purchase requisitions."""
+
+    medicine_sku = serializers.CharField(source="medicine.sku", read_only=True)
+    medicine_name = serializers.CharField(source="medicine.brand_name", read_only=True)
+    estimated_subtotal = serializers.DecimalField(max_digits=14, decimal_places=2, read_only=True)
+
+    class Meta:
+        model = PurchaseRequisitionItem
+        fields = (
+            "id",
+            "medicine",
+            "medicine_sku",
+            "medicine_name",
+            "quantity_requested",
+            "estimated_unit_cost",
+            "estimated_subtotal",
+            "notes",
+        )
+        read_only_fields = ("id", "estimated_subtotal")
+
+
+class PurchaseRequisitionSerializer(serializers.ModelSerializer):
+    """Nested purchase requisition serializer supporting atomic item creation."""
+
+    items = PurchaseRequisitionItemSerializer(many=True)
+    warehouse_code = serializers.CharField(source="warehouse.code", read_only=True)
+    total_estimated_cost = serializers.DecimalField(
+        max_digits=14, decimal_places=2, read_only=True
+    )
+
+    class Meta:
+        model = PurchaseRequisition
+        fields = (
+            "id",
+            "requisition_number",
+            "warehouse",
+            "warehouse_code",
+            "requested_by",
+            "approved_by",
+            "status",
+            "needed_by",
+            "justification",
+            "items",
+            "total_estimated_cost",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = (
+            "id",
+            "requested_by",
+            "approved_by",
+            "status",
+            "total_estimated_cost",
+            "created_at",
+            "updated_at",
+        )
+
+    def validate_requisition_number(self, value: str) -> str:
+        return validate_clean_code(value, "requisition_number").upper()
+
+    def validate_justification(self, value: str) -> str:
+        return validate_no_html_tags(value)
+
+    def validate_items(self, items: list[dict]) -> list[dict]:
+        if not items:
+            raise serializers.ValidationError("At least one requisition line item is required.")
+        seen: set = set()
+        for item in items:
+            med_id = item["medicine"].id
+            if med_id in seen:
+                raise serializers.ValidationError("Duplicate medicine in requisition lines.")
+            seen.add(med_id)
+        return items
+
+    @transaction.atomic
+    def create(self, validated_data: dict) -> PurchaseRequisition:
+        items_data = validated_data.pop("items")
+        req = PurchaseRequisition.objects.create(**validated_data)
+        for item_data in items_data:
+            PurchaseRequisitionItem.objects.create(requisition=req, **item_data)
+        return req

@@ -31,6 +31,8 @@ class NotificationViewSet(
     search_fields = ["title", "message", "reference_key"]
 
     def get_queryset(self) -> QuerySet[Notification]:
+        if getattr(self, "swagger_fake_view", False) or not self.request.user.is_authenticated:
+            return Notification.objects.none()
         user = self.request.user
         base = Notification.objects.all()
         if user.role == RoleChoices.SUPER_ADMIN:

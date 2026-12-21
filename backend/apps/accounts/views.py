@@ -6,7 +6,8 @@ from django.core.mail import send_mail
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from drf_spectacular.utils import extend_schema
-from rest_framework import status
+from rest_framework import status, viewsets
+from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -22,9 +23,11 @@ from rest_framework_simplejwt.views import (
 from apps.core.responses import success_response
 
 from .models import User
+from .permissions import IsSuperAdmin
 from .rbac import ROLE_MATRIX
 from .serializers import (
     ActivateAccountSerializer,
+    AdminUserSerializer,
     ChangePasswordSerializer,
     LogoutSerializer,
     PasswordResetConfirmSerializer,
@@ -292,3 +295,36 @@ class ChangePasswordView(APIView):
         request.user.set_password(serializer.validated_data["new_password"])
         request.user.save(update_fields=["password", "updated_at"])
         return success_response(message="Password updated successfully.")
+
+
+@extend_schema(tags=["User Management"])
+class AdminUserViewSet(viewsets.ModelViewSet):
+    """Super Admin CRUD and status management for PharmaTrack user accounts."""
+
+    queryset = User.objects.all().order_by("-created_at")
+    serializer_class = AdminUserSerializer
+    permission_classes = [IsSuperAdmin]
+    filterset_fields = ["role", "is_active", "is_verified"]
+    search_fields = ["email", "first_name", "last_name", "department"]
+    ordering_fields = ["created_at", "email", "role"]
+
+    @action(detail=True, methods=["post"])
+    def toggle_active(self, request: Request, pk: str | None = None) -> Response:
+        target = self.get_object()
+        if target.pk == request.user.pk and target.is_active:
+            return Response(
+                {
+                    "success": False,
+                    "error": {
+                        "code": "self_deactivation_blocked",
+                        "message": "Administrators cannot deactivate their own account.",
+                    },
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        target.is_active = not target.is_active
+        target.save(update_fields=["is_active", "updated_at"])
+        return success_response(
+            data=AdminUserSerializer(target).data,
+            message=f"User {'activated' if target.is_active else 'deactivated'}.",
+        )

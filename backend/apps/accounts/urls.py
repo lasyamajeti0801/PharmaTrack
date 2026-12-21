@@ -1,9 +1,11 @@
 """URL routes for authentication and user accounts."""
 
-from django.urls import path
+from django.urls import include, path
+from rest_framework.routers import DefaultRouter
 
 from .views import (
     ActivateAccountView,
+    AdminUserViewSet,
     ChangePasswordView,
     LogoutView,
     MyPermissionsView,
@@ -18,7 +20,11 @@ from .views import (
 
 app_name = "accounts"
 
+router = DefaultRouter()
+router.register("users", AdminUserViewSet, basename="admin-users")
+
 urlpatterns = [
+    path("", include(router.urls)),
     path("auth/register/", RegisterView.as_view(), name="register"),
     path("auth/activate/", ActivateAccountView.as_view(), name="activate"),
     path("auth/login/", PharmaTrackTokenObtainPairView.as_view(), name="login"),

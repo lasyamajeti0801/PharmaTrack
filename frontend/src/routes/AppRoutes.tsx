@@ -1,5 +1,6 @@
 import { Route, Routes } from 'react-router-dom';
 
+import { AdminUsersPage } from '@/pages/AdminUsersPage';
 import { DashboardPage } from '@/pages/DashboardPage';
 import { LoginPage } from '@/pages/LoginPage';
 import { ModuleWorkspacePage, NotFoundPage } from '@/pages/ModuleWorkspacePage';
@@ -133,16 +134,7 @@ export function AppRoutes() {
           />
         }
       />
-      <Route
-        path="/admin/users"
-        element={
-          <ModuleWorkspacePage
-            title="Users & Role Administration"
-            description="Account activation, role assignments, and access control policies."
-            endpointPath="/api/v1/users/"
-          />
-        }
-      />
+      <Route path="/admin/users" element={<AdminUsersPage />} />
       <Route
         path="/admin/audit-logs"
         element={

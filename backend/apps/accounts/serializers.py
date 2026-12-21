@@ -8,7 +8,7 @@ from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
-from .models import RoleChoices, User
+from .models import AuditLog, RoleChoices, User
 
 
 class UserSummarySerializer(serializers.ModelSerializer):
@@ -196,3 +196,22 @@ class AdminUserSerializer(serializers.ModelSerializer):
             instance.set_password(password)
         instance.save()
         return instance
+
+
+class AuditLogSerializer(serializers.ModelSerializer):
+    """Read-only serializer for authentication and security audit logs."""
+
+    class Meta:
+        model = AuditLog
+        fields = (
+            "id",
+            "actor",
+            "actor_email",
+            "event_type",
+            "success",
+            "ip_address",
+            "user_agent",
+            "metadata",
+            "created_at",
+        )
+        read_only_fields = fields

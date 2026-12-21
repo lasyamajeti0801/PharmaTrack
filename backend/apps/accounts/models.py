@@ -151,3 +151,48 @@ class User(AbstractUser, UUIDTimeStampedModel):
 
     def __str__(self) -> str:
         return f"{self.email} [{self.role}]"
+
+
+class AuditEventChoices(models.TextChoices):
+    """Canonical authentication and access audit event types."""
+
+    LOGIN_SUCCESS = "login_success", "Login Success"
+    LOGIN_FAILED = "login_failed", "Login Failed"
+    LOGOUT = "logout", "Logout"
+    REGISTER = "register", "User Registration"
+    ACTIVATE = "activate", "Account Activation"
+    PASSWORD_RESET_REQUEST = "password_reset_request", "Password Reset Request"
+    PASSWORD_RESET_CONFIRM = "password_reset_confirm", "Password Reset Confirm"
+    PASSWORD_CHANGE = "password_change", "Password Change"
+    USER_STATUS_TOGGLED = "user_status_toggled", "User Status Toggled"
+
+
+class AuditLog(UUIDTimeStampedModel):
+    """Immutable audit log of security and authentication events."""
+
+    actor = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="audit_logs",
+    )
+    actor_email = models.EmailField(blank=True, db_index=True)
+    event_type = models.CharField(
+        max_length=48,
+        choices=AuditEventChoices.choices,
+        db_index=True,
+    )
+    success = models.BooleanField(default=True, db_index=True)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    user_agent = models.CharField(max_length=255, blank=True)
+    metadata = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["event_type", "created_at"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.event_type} ({self.actor_email or 'anonymous'})"

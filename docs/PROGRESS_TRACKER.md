@@ -25,7 +25,7 @@
 | 020 | Phase 2 | Add API rate limiting and security validation | `feature/020-rate-limiting-security` | #20 | Done |
 | 021 | Phase 3 | Create medicine database models | `feature/021-medicine-models` | #21 | Done |
 | 022 | Phase 3 | Implement medicine category management | `feature/022-medicine-categories` | #22 | Done |
-| 023 | Phase 3 | Develop medicine CRUD APIs | `feature/023-medicine-crud-apis` | - | Pending |
+| 023 | Phase 3 | Develop medicine CRUD APIs | `feature/023-medicine-crud-apis` | #23 | Done |
 | 024 | Phase 3 | Create medicine management dashboard | `feature/024-medicine-dashboard` | - | Pending |
 | 025 | Phase 3 | Implement manufacturer management | `feature/025-manufacturer-management` | - | Pending |
 | 026 | Phase 3 | Develop dosage and formulation management | `feature/026-dosage-formulation` | - | Pending |

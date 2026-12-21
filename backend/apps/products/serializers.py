@@ -6,7 +6,7 @@ from rest_framework import serializers
 
 from apps.core.validators import validate_clean_code, validate_no_html_tags
 
-from .models import MedicineCategory
+from .models import Medicine, MedicineCategory
 
 
 class MedicineCategorySerializer(serializers.ModelSerializer):
@@ -36,3 +36,69 @@ class MedicineCategorySerializer(serializers.ModelSerializer):
 
     def validate_description(self, value: str) -> str:
         return validate_no_html_tags(value)
+
+
+class MedicineSerializer(serializers.ModelSerializer):
+    """Serializer for creating, updating, and reading pharmaceutical SKUs."""
+
+    category_name = serializers.CharField(source="category.name", read_only=True)
+    manufacturer_name = serializers.CharField(source="manufacturer.name", read_only=True)
+    dosage_form_name = serializers.CharField(source="dosage_form.name", read_only=True)
+
+    class Meta:
+        model = Medicine
+        fields = (
+            "id",
+            "sku",
+            "ndc_code",
+            "barcode",
+            "generic_name",
+            "brand_name",
+            "category",
+            "category_name",
+            "manufacturer",
+            "manufacturer_name",
+            "dosage_form",
+            "dosage_form_name",
+            "strength",
+            "pack_size",
+            "unit_price",
+            "reorder_level",
+            "storage_condition",
+            "cold_chain_required",
+            "min_storage_temp_c",
+            "max_storage_temp_c",
+            "requires_controlled_handling",
+            "is_active",
+            "description",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = ("id", "created_at", "updated_at")
+
+    def validate_sku(self, value: str) -> str:
+        return validate_clean_code(value, "sku").upper()
+
+    def validate_generic_name(self, value: str) -> str:
+        return validate_no_html_tags(value)
+
+    def validate_brand_name(self, value: str) -> str:
+        return validate_no_html_tags(value)
+
+    def validate_description(self, value: str) -> str:
+        return validate_no_html_tags(value)
+
+    def validate(self, attrs: dict) -> dict:
+        min_t = attrs.get(
+            "min_storage_temp_c",
+            getattr(self.instance, "min_storage_temp_c", None),
+        )
+        max_t = attrs.get(
+            "max_storage_temp_c",
+            getattr(self.instance, "max_storage_temp_c", None),
+        )
+        if min_t is not None and max_t is not None and min_t > max_t:
+            raise serializers.ValidationError(
+                {"min_storage_temp_c": "Minimum storage temperature cannot exceed maximum."}
+            )
+        return attrs

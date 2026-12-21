@@ -96,4 +96,11 @@ export const productsService = {
     });
     return data;
   },
+
+  async scanMedicine(code: string): Promise<Medicine> {
+    const { data } = await apiClient.get<{ success: boolean; data: Medicine }>('/medicines/scan/', {
+      params: { code },
+    });
+    return data.data;
+  },
 };

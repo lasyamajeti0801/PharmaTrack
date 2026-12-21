@@ -31,7 +31,7 @@
 | 026 | Phase 3 | Develop dosage and formulation management | `feature/026-dosage-formulation` | #26 | Done |
 | 027 | Phase 3 | Implement medicine search and filtering | `feature/027-medicine-search-filtering` | #27 | Done |
 | 028 | Phase 3 | Develop barcode generation | `feature/028-barcode-generation` | #28 | Done |
-| 029 | Phase 3 | Implement barcode and QR scanning | `feature/029-barcode-qr-scanning` | - | Pending |
+| 029 | Phase 3 | Implement barcode and QR scanning | `feature/029-barcode-qr-scanning` | #29 | Done |
 | 030 | Phase 3 | Develop medicine catalog import and export | `feature/030-catalog-import-export` | - | Pending |
 | 031 | Phase 4 | Create inventory database architecture | `feature/031-inventory-architecture` | - | Pending |
 | 032 | Phase 4 | Implement warehouse registration | `feature/032-warehouse-registration` | - | Pending |

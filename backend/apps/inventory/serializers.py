@@ -5,9 +5,9 @@ from __future__ import annotations
 from rest_framework import serializers
 
 from apps.core.validators import validate_clean_code, validate_no_html_tags
-from apps.products.models import StorageCondition
+from apps.products.models import Medicine, StorageCondition
 
-from .models import Warehouse, WarehouseLocation
+from .models import InventoryItem, StockTransaction, Warehouse, WarehouseLocation
 
 
 class WarehouseSerializer(serializers.ModelSerializer):
@@ -96,3 +96,78 @@ class WarehouseLocationSerializer(serializers.ModelSerializer):
                 }
             )
         return attrs
+
+
+class InventoryItemSerializer(serializers.ModelSerializer):
+    """Serializer for current warehouse medicine stock balances."""
+
+    medicine_sku = serializers.CharField(source="medicine.sku", read_only=True)
+    medicine_name = serializers.CharField(source="medicine.brand_name", read_only=True)
+    warehouse_code = serializers.CharField(source="warehouse.code", read_only=True)
+    location_code = serializers.CharField(source="location.code", read_only=True, default="")
+    available_quantity = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = InventoryItem
+        fields = (
+            "id",
+            "medicine",
+            "medicine_sku",
+            "medicine_name",
+            "warehouse",
+            "warehouse_code",
+            "location",
+            "location_code",
+            "quantity_on_hand",
+            "reserved_quantity",
+            "available_quantity",
+            "reorder_threshold",
+            "updated_at",
+        )
+        read_only_fields = fields
+
+
+class StockTransactionSerializer(serializers.ModelSerializer):
+    """Serializer for immutable stock movement ledger entries."""
+
+    medicine_sku = serializers.CharField(source="medicine.sku", read_only=True)
+    warehouse_code = serializers.CharField(source="warehouse.code", read_only=True)
+
+    class Meta:
+        model = StockTransaction
+        fields = (
+            "id",
+            "inventory_item",
+            "medicine",
+            "medicine_sku",
+            "warehouse",
+            "warehouse_code",
+            "transaction_type",
+            "quantity_delta",
+            "balance_after",
+            "reference_number",
+            "idempotency_key",
+            "reason",
+            "performed_by",
+            "created_at",
+        )
+        read_only_fields = fields
+
+
+class StockEntrySerializer(serializers.Serializer):
+    """Input serializer for transactional stock entry operations."""
+
+    medicine = serializers.PrimaryKeyRelatedField(queryset=Medicine.objects.all())
+    warehouse = serializers.PrimaryKeyRelatedField(queryset=Warehouse.objects.all())
+    location = serializers.PrimaryKeyRelatedField(
+        queryset=WarehouseLocation.objects.all(), required=False, allow_null=True
+    )
+    quantity = serializers.IntegerField(min_value=1)
+    reference_number = serializers.CharField(max_length=100, required=False, default="")
+    idempotency_key = serializers.CharField(
+        max_length=128, required=False, allow_null=True, allow_blank=True
+    )
+    reason = serializers.CharField(max_length=255, required=False, default="Stock receipt")
+
+    def validate_reason(self, value: str) -> str:
+        return validate_no_html_tags(value)

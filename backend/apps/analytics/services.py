@@ -7,6 +7,7 @@ from typing import Any
 
 import pandas as pd
 from django.conf import settings
+from ml.baseline import forecast_baseline_sku
 from ml.preprocessing import (
     FEATURE_COLUMNS,
     chronological_train_test_split,
@@ -52,8 +53,24 @@ def run_preprocessing_summary() -> dict[str, Any]:
     }
 
 
+def run_baseline_forecast(sku: str | None = None, horizon_days: int = 30) -> dict[str, Any]:
+    """Run statistical baseline forecast for a target SKU or across all dataset SKUs."""
+    raw_df, is_synthetic = load_or_generate_demand_df()
+    skus = [sku] if sku else sorted(raw_df["medicine_sku"].unique().tolist())
+    forecasts = [forecast_baseline_sku(raw_df, s, horizon_days=horizon_days) for s in skus]
+    return {
+        "is_synthetic_dataset": is_synthetic,
+        "limitations_note": (
+            "Statistical baseline estimates assume stationary recent trends; "
+            "not validated for clinical use."
+        ),
+        "forecasts": forecasts,
+    }
+
+
 __all__ = [
     "generate_synthetic_demand_dataframe",
     "load_or_generate_demand_df",
+    "run_baseline_forecast",
     "run_preprocessing_summary",
 ]

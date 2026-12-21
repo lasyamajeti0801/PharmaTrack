@@ -12,6 +12,7 @@ from apps.accounts.models import RoleChoices
 from apps.accounts.permissions import roles_or_auditor_readonly
 from apps.inventory.services import StockOperationError
 
+from .filters import MedicineBatchFilter
 from .models import MedicineBatch
 from .serializers import MedicineBatchSerializer
 from .services import register_batch
@@ -27,7 +28,7 @@ class MedicineBatchViewSet(viewsets.ModelViewSet):
         .order_by("expiry_date", "created_at")
     )
     serializer_class = MedicineBatchSerializer
-    filterset_fields = ["medicine", "warehouse", "status"]
+    filterset_class = MedicineBatchFilter
     search_fields = ["batch_number", "medicine__sku", "medicine__brand_name", "warehouse__code"]
     ordering_fields = ["expiry_date", "manufacturing_date", "quantity_remaining", "created_at"]
 

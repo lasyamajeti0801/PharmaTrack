@@ -15,7 +15,13 @@ from apps.core.responses import success_response
 from apps.inventory.services import StockOperationError
 
 from .models import PharmacyCustomer, SalesOrder, Shipment
-from .serializers import PharmacyCustomerSerializer, SalesOrderSerializer, ShipmentSerializer
+from .serializers import (
+    DeliveryCheckpointSerializer,
+    PharmacyCustomerSerializer,
+    SalesOrderSerializer,
+    ShipmentSerializer,
+    UpdateDeliveryStatusSerializer,
+)
 from .services import (
     approve_sales_order,
     create_shipment,
@@ -23,6 +29,7 @@ from .services import (
     release_order_reservation,
     reserve_order_stock,
     submit_sales_order,
+    update_delivery_status,
 )
 
 
@@ -222,3 +229,41 @@ class ShipmentViewSet(viewsets.ModelViewSet):
                 status=exc.status_code,
             )
         return Response(self.get_serializer(shipment).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["post"], url_path="update-status")
+    def update_status(self, request: Request, pk: str | None = None) -> Response:
+        shipment = self.get_object()
+        serializer = UpdateDeliveryStatusSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            updated = update_delivery_status(
+                shipment,
+                new_status=data["status"],
+                location_name=data["location_name"],
+                temperature_celsius=data.get("temperature_celsius"),
+                notes=data.get("notes", ""),
+                performed_by=request.user,
+            )
+        except StockOperationError as exc:
+            return Response(
+                {"success": False, "error": {"code": exc.code, "message": exc.message}},
+                status=exc.status_code,
+            )
+        return success_response(
+            data=self.get_serializer(updated).data,
+            message=f"Shipment {updated.shipment_number} updated to {updated.status}.",
+        )
+
+    @action(detail=True, methods=["get"])
+    def tracking(self, request: Request, pk: str | None = None) -> Response:
+        shipment = self.get_object()
+        checkpoints = shipment.checkpoints.all()
+        return success_response(
+            data={
+                "shipment_number": shipment.shipment_number,
+                "status": shipment.status,
+                "delivered_at": shipment.delivered_at,
+                "checkpoints": DeliveryCheckpointSerializer(checkpoints, many=True).data,
+            }
+        )

@@ -261,3 +261,35 @@ class Shipment(UUIDTimeStampedModel):
 
     def __str__(self) -> str:
         return f"{self.shipment_number} ({self.sales_order.order_number}: {self.status})"
+
+
+class DeliveryCheckpoint(UUIDTimeStampedModel):
+    """Timestamped logistics checkpoint along a shipment's delivery route."""
+
+    shipment = models.ForeignKey(
+        Shipment,
+        on_delete=models.CASCADE,
+        related_name="checkpoints",
+    )
+    status = models.CharField(
+        max_length=24,
+        choices=ShipmentStatus.choices,
+    )
+    location_name = models.CharField(max_length=160)
+    temperature_celsius = models.DecimalField(
+        max_digits=5, decimal_places=2, null=True, blank=True
+    )
+    notes = models.CharField(max_length=255, blank=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="delivery_checkpoints",
+    )
+
+    class Meta:
+        ordering = ["created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.shipment.shipment_number} -> {self.status} @ {self.location_name}"

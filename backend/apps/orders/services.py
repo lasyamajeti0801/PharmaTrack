@@ -16,6 +16,7 @@ from apps.notifications.models import NotificationCategory, NotificationSeverity
 from apps.notifications.services import emit_notification
 
 from .models import (
+    DeliveryCheckpoint,
     OrderBatchReservation,
     SalesOrder,
     SalesOrderStatus,
@@ -391,4 +392,60 @@ def create_shipment(
         target_role=RoleChoices.DISTRIBUTOR,
         reference_key=f"shipment:{shipment.id}",
     )
+    DeliveryCheckpoint.objects.create(
+        shipment=shipment,
+        status=ShipmentStatus.IN_TRANSIT,
+        location_name=locked.warehouse.name,
+        notes=f"Dispatched via {carrier_name}",
+        recorded_by=performed_by,
+    )
     return shipment
+
+
+@transaction.atomic
+def update_delivery_status(
+    shipment: Shipment,
+    *,
+    new_status: str,
+    location_name: str,
+    temperature_celsius: Decimal | None = None,
+    notes: str = "",
+    performed_by: User | None = None,
+) -> Shipment:
+    """Advance shipment delivery status and record a timestamped logistics checkpoint."""
+    locked = Shipment.objects.select_for_update().select_related("sales_order").get(pk=shipment.pk)
+    if locked.status == ShipmentStatus.CANCELLED:
+        raise StockOperationError(
+            "Cannot update tracking on a cancelled shipment.",
+            code="shipment_cancelled",
+            status_code=409,
+        )
+
+    locked.status = new_status
+    update_fields = ["status", "updated_at"]
+    if new_status == ShipmentStatus.DELIVERED and locked.delivered_at is None:
+        locked.delivered_at = timezone.now()
+        update_fields.append("delivered_at")
+        locked.sales_order.status = SalesOrderStatus.DELIVERED
+        locked.sales_order.save(update_fields=["status", "updated_at"])
+    locked.save(update_fields=update_fields)
+
+    DeliveryCheckpoint.objects.create(
+        shipment=locked,
+        status=new_status,
+        location_name=location_name,
+        temperature_celsius=temperature_celsius,
+        notes=notes,
+        recorded_by=performed_by,
+    )
+
+    if new_status == ShipmentStatus.DELAYED:
+        emit_notification(
+            title=f"Shipment delayed: {locked.shipment_number}",
+            message=f"Consignment {locked.shipment_number} reported delayed at {location_name}.",
+            category=NotificationCategory.ORDER,
+            severity=NotificationSeverity.WARNING,
+            target_role=RoleChoices.WAREHOUSE_MANAGER,
+            reference_key=f"shipment-delay:{locked.id}:{location_name}",
+        )
+    return locked
